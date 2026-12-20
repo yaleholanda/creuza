@@ -160,7 +160,7 @@ export default function App() {
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [workspace?.messages?.length, mobileChatOpen]);
+  }, [workspace?.messages?.length, chatOpen]);
 
   // Keep active tab centered/visible in horizontal nav strip on mobile
   useEffect(() => {
