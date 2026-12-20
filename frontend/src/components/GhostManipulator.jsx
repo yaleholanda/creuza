@@ -9,16 +9,19 @@ import { Hand, Sparkles } from 'lucide-react';
  * de pressão e aponta para os cartões recém-criados ou consultados.
  */
 export default function GhostManipulator({ ghost, assistantName }) {
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
+  const clampedX = Math.max(16, Math.min(ghost?.x ?? 200, vw - (vw < 640 ? 190 : 240)));
+
   return (
     <AnimatePresence>
       {ghost?.visible && (
         <motion.div
           key="ai-ghost-hand"
-          initial={{ opacity: 0, scale: 0.6, x: ghost.fromX ?? ghost.x, y: ghost.fromY ?? ghost.y }}
+          initial={{ opacity: 0, scale: 0.6, x: ghost.fromX ?? clampedX, y: ghost.fromY ?? ghost.y }}
           animate={{
             opacity: 1,
             scale: ghost.clicking ? 0.86 : 1,
-            x: ghost.x,
+            x: clampedX,
             y: ghost.y,
           }}
           exit={{ opacity: 0, scale: 0.5 }}

@@ -20,72 +20,139 @@ from . import local_intelligence as li
 from . import local_speech as ls
 
 
+_WAKE_GREETING_TOKENS = {
+    "oi", "ola", "ei", "hey", "fala", "escuta", "ouve", "psiu", "alo",
+    "bom", "boa", "dia", "tarde", "noite", "por", "favor", "licenca",
+    "com", "ai", "e", "a", "o", "dona", "senhora", "senhor", "meu", "minha",
+    "querida", "querido", "amiga", "amigo", "tudo", "bem", "assistente",
+}
+
+_WAKE_TRAILING_FILLERS = {
+    "", "oi", "ola", "ei", "alo", "por favor", "ta ai", "esta ai",
+    "voce ta ai", "voce esta ai", "me escuta", "me ouve", "escuta",
+    "escuta aqui", "vem ca", "fala comigo", "pode ouvir", "tudo bem",
+    "assistente", "assistente pessoal", "e ai",
+}
+
+
+def _phonetic_key(w: str) -> str:
+    return (
+        (w or "")
+        .replace("z", "s")
+        .replace("k", "c")
+        .replace("y", "i")
+        .replace("w", "v")
+        .replace("h", "")
+    )
+
+
+def extract_command_after_wake_word(transcript: str, assistant_name: str) -> tuple[bool, str]:
+    """
+    Detect whether `transcript` called `assistant_name` (phonetically tolerant) and
+    extract ONLY the substantive command text, returning `(has_wake_word, command_text)`.
+
+    When the user ONLY calls the assistant by name (e.g. 'Creuza', 'Oi Creuza',
+    'Bom dia Creuza', 'Creuza, por favor'), returns `(True, '')` so the system can
+    enter armed listening mode and wait for the user's command instead of replying.
+    """
+    raw = (transcript or "").strip()
+    if not raw or not (assistant_name or "").strip():
+        return False, raw
+
+    raw_words = raw.split()
+    norm_words = [li.normalize_pt(w.strip(",.!?-;:()\"'")) for w in raw_words]
+    norm_name = li.normalize_pt(assistant_name)
+    name_tokens = [t for t in norm_name.split() if t]
+    if not name_tokens:
+        return True, raw
+
+    p_name = _phonetic_key(" ".join(name_tokens))
+    n_len = len(name_tokens)
+
+    match_start = -1
+    match_end = -1
+    # Find ALL occurrences of the assistant name (handles repeated calls like "Oi Fernanda. Oi Fernanda.")
+    name_spans = []
+    i = 0
+    while i <= len(norm_words) - n_len:
+        cand_tokens = norm_words[i : i + n_len]
+        if any(cand_tokens):
+            p_cand = _phonetic_key(" ".join(cand_tokens))
+            if p_cand == p_name or difflib.SequenceMatcher(None, p_name, p_cand).ratio() >= 0.76:
+                name_spans.append((i, i + n_len))
+                i += n_len
+                continue
+        i += 1
+
+    if name_spans:
+        # Use the LAST occurrence of the wake word as the command boundary
+        match_start, match_end = name_spans[-1]
+
+    if match_start == -1:
+        # Fallback substring check (e.g. glued word without space)
+        norm_t = li.normalize_pt(raw)
+        if norm_name in norm_t or _phonetic_key(norm_name) in _phonetic_key(norm_t):
+            # Remove the name occurrence and check what remains
+            name_esc = re.escape(assistant_name.strip())
+            rem = re.sub(name_esc, "", raw, count=1, flags=re.IGNORECASE).strip(" ,.:;!?-")
+            rem_norm = li.normalize_pt(rem)
+            if not rem_norm or rem_norm in _WAKE_TRAILING_FILLERS or all(
+                tok in _WAKE_GREETING_TOKENS for tok in rem_norm.split()
+            ):
+                return True, ""
+            return True, rem
+        return False, raw
+
+    # Check if every non-name token before the last wake word is just greeting/filler
+    name_indices = set()
+    for s_idx, e_idx in name_spans:
+        name_indices.update(range(s_idx, e_idx))
+
+    before_raw = [raw_words[k] for k in range(match_start) if k not in name_indices]
+    before_norm = [norm_words[k] for k in range(match_start) if k not in name_indices and norm_words[k]]
+    after_raw = raw_words[match_end:]
+    after_norm = [w for w in norm_words[match_end:] if w]
+
+    before_is_only_greeting = all(w in _WAKE_GREETING_TOKENS for w in before_norm)
+    after_joined_norm = " ".join(after_norm)
+    after_is_only_filler = (
+        not after_norm
+        or after_joined_norm in _WAKE_TRAILING_FILLERS
+        or all(w in _WAKE_GREETING_TOKENS for w in after_norm)
+    )
+
+    # Pure wake-word call (e.g. "Creuza", "Oi Creuza", "Bom dia Creuza", "Creuza, por favor")
+    if before_is_only_greeting and after_is_only_filler:
+        return True, ""
+
+    # Whenever there is a substantive command AFTER the wake word, use ONLY what comes after
+    # (discards ambient chatter/noise captured before the user actually called the assistant!)
+    if not after_is_only_filler:
+        cmd = " ".join(after_raw).lstrip(" ,.:;!?-")
+        return True, cmd
+
+    # Command before the wake word (e.g. "Que horas são, Fernanda?")
+    cmd = " ".join(before_raw).rstrip(" ,.:;!?-")
+    return True, cmd
+
+
 def contains_wake_word_fuzzy(transcript: str, assistant_name: str) -> bool:
     """
     Check if `transcript` contains the configured `assistant_name`, tolerating
     natural phonetic spelling variations (e.g. 'Creusa' / 'Creuza' / 'Cleuza').
     """
-    if not transcript or not assistant_name:
-        return False
-    norm_t = li.normalize_pt(transcript)
-    norm_name = li.normalize_pt(assistant_name)
-    if not norm_name:
-        return True
-    if norm_name in norm_t:
-        return True
-
-    # Phonetic normalization for Portuguese (z/s, c/k, l/r swaps common in accents)
-    def _phonetic_key(w: str) -> str:
-        return w.replace("z", "s").replace("k", "c").replace("y", "i").replace("w", "v").replace("h", "")
-
-    p_name = _phonetic_key(norm_name)
-    words = norm_t.split()
-    name_word_count = len(norm_name.split())
-
-    for i in range(len(words)):
-        candidate = " ".join(words[i : i + name_word_count])
-        p_cand = _phonetic_key(candidate)
-        if p_cand == p_name:
-            return True
-        ratio = difflib.SequenceMatcher(None, p_name, p_cand).ratio()
-        if ratio >= 0.76:
-            return True
-    return False
+    has_wake, _ = extract_command_after_wake_word(transcript, assistant_name)
+    return has_wake
 
 
 def strip_wake_word(transcript: str, assistant_name: str) -> str:
     """Remove leading greeting + wake word (including close phonetic spellings like Creusa/Creuza)."""
     if not transcript:
         return ""
-    words = transcript.strip().split()
-    if not words:
-        return ""
-
-    norm_name = li.normalize_pt(assistant_name)
-    greetings = {"oi", "ola", "ei", "hey", "fala", "escuta", "bom", "dia", "boa", "tarde", "noite"}
-
-    cut_idx = 0
-    for i in range(min(4, len(words))):
-        w_clean = li.normalize_pt(words[i].strip(",.!?-;:"))
-        if w_clean in greetings:
-            continue
-        ratio = difflib.SequenceMatcher(
-            None,
-            norm_name.replace("z", "s"),
-            w_clean.replace("z", "s"),
-        ).ratio()
-        if ratio >= 0.75:
-            cut_idx = i + 1
-            break
-
-    if cut_idx > 0:
-        remainder = " ".join(words[cut_idx:]).lstrip(" ,.:;!?-")
-        return remainder if remainder else transcript.strip()
-
-    name_esc = re.escape(assistant_name.strip())
-    pattern = rf"^\s*(?:oi|olá|ola|ei|hey|fala|escuta|por favor)?\s*,?\s*{name_esc}\b[\s,.:;!?-]*"
-    cleaned = re.sub(pattern, "", transcript, flags=re.IGNORECASE).strip()
-    return cleaned if cleaned else transcript.strip()
+    has_wake, cmd = extract_command_after_wake_word(transcript, assistant_name)
+    if has_wake:
+        return cmd if cmd else transcript.strip()
+    return transcript.strip()
 
 
 def compute_browser_tts_params(cfg: Dict[str, Any]) -> Dict[str, Any]:
@@ -188,6 +255,25 @@ def execute_structured_actions(user_id: str, actions: List[Dict[str, Any]]) -> L
                 db.delete_shopping_item(int(act["id"]), user_id)
                 executed.append({"type": atype, "panel": "shopping", "entity_id": int(act["id"])})
 
+            elif atype in ("pantry_set", "pantry_add", "pantry_consume"):
+                iname = act.get("item_name") or act.get("title")
+                if iname:
+                    mode = atype.split("_", 1)[1]
+                    upd = db.upsert_pantry_item(
+                        user_id=user_id,
+                        item_name=iname,
+                        quantity=float(act.get("quantity") if act.get("quantity") is not None else 1.0),
+                        unit=str(act.get("unit") or "un"),
+                        category=act.get("category") or "Mercado",
+                        mode=mode,
+                    )
+                    if upd:
+                        executed.append({"type": atype, "panel": "pantry", "entity_id": upd.get("id"), "item": upd})
+
+            elif atype == "delete_pantry_item" and act.get("id"):
+                db.delete_pantry_item(int(act["id"]), user_id)
+                executed.append({"type": atype, "panel": "pantry", "entity_id": int(act["id"])})
+
             elif atype == "add_bill":
                 btitle = act.get("title") or act.get("label")
                 if btitle:
@@ -198,6 +284,7 @@ def execute_structured_actions(user_id: str, actions: List[Dict[str, Any]]) -> L
                         due_date=act.get("due_date") or "",
                         category=act.get("category") or "Contas Fixas",
                         paid=bool(act.get("paid", False)),
+                        recurrence=act.get("recurrence") or "",
                     )
                     executed.append({"type": atype, "panel": "bills", "entity_id": created.get("id"), "item": created})
 
@@ -219,6 +306,10 @@ def execute_structured_actions(user_id: str, actions: List[Dict[str, Any]]) -> L
                         importance=int(act.get("importance") or 3),
                     )
                     executed.append({"type": atype, "panel": "memories", "entity_id": created.get("id"), "item": created})
+
+            elif atype == "delete_memory" and act.get("id"):
+                db.delete_memory(int(act["id"]), user_id)
+                executed.append({"type": atype, "panel": "memories", "entity_id": int(act["id"])})
         except Exception:
             continue
     return executed
@@ -286,13 +377,48 @@ def process_conversation_turn(
     )
 
     tts_wav_b64 = None
+    tts_ms = None
     if generate_tts:
+        import time as _time
+        _t_tts = _time.perf_counter()
         tts_wav_b64 = ls.synthesize_speech_locally(spoken_reply, cfg)
+        tts_ms = int((_time.perf_counter() - _t_tts) * 1000)
+        db.add_log(
+            category="tts",
+            level="success" if tts_wav_b64 else "warning",
+            message=f"Voz sintetizada ({cfg.get('gender', 'Feminino')}, {cfg.get('age', 42)} anos, {cfg.get('accent', 'Neutro')})",
+            details={
+                "engine": "Kokoro-82M pt-BR (24 kHz)" if ls._KOKORO_MODEL is not None else "SAPI5 Fallback",
+                "text_length": len(spoken_reply),
+                "spoken_preview": spoken_reply[:160],
+            },
+            user_id=user_id,
+            user_name=speaker_info.get("matched_user_name", ""),
+            duration_ms=tts_ms,
+        )
+
+    db.add_log(
+        category="comando",
+        level="success",
+        message=f"Comando processado: \"{final_user_text}\"",
+        details={
+            "raw_transcript": raw_transcript,
+            "clean_command": final_user_text,
+            "spoken_reply": spoken_reply,
+            "target_panel": target_panel or "",
+            "actions_executed": [a.get("type") for a in executed_actions],
+            "speaker_confidence": speaker_info.get("confidence"),
+        },
+        user_id=user_id,
+        user_name=speaker_info.get("matched_user_name", ""),
+        duration_ms=tts_ms,
+    )
 
     updated_workspace = db.get_user_workspace(user_id)
 
     return {
         "ignored_no_wake_word": False,
+        "expect_followup": bool(parsed_result.get("expect_followup")),
         "engine": "creuza-local-brain-v2",
         "speaker": speaker_info,
         "user_transcript": final_user_text,

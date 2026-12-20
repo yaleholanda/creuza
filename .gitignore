@@ -7,6 +7,7 @@ __pycache__/
 
 # Pesos binários locais baixados automaticamente no primeiro uso (~145 MB)
 backend/models/
+backend/certs/
 
 # Banco de dados local SQLite e perfis biométricos privados dos usuários
 backend/data/*.db

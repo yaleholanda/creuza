@@ -1,6 +1,11 @@
 @import "tailwindcss";
 
 @layer base {
+  html, body {
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
   body {
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
     background: radial-gradient(circle at 15% 10%, rgba(20, 184, 166, 0.12), transparent 40%),
@@ -8,11 +13,29 @@
                 radial-gradient(circle at 50% 90%, rgba(14, 165, 233, 0.08), transparent 45%),
                 #020617;
     min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  button, a, select, input {
+    touch-action: manipulation;
   }
 
   h1, h2, h3, h4, .font-display {
     font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
   }
+}
+
+/* Hide scrollbars cleanly on horizontal mobile tab strips */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.safe-pb {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
 
 /* Custom subtle scrollbars */

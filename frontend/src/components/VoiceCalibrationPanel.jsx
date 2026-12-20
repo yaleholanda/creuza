@@ -234,29 +234,29 @@ export default function VoiceCalibrationPanel({
   const metrics = selectedUser?.voice_summary || {};
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Top Banner */}
-      <div className="rounded-3xl border border-teal-500/25 bg-gradient-to-r from-teal-950/50 via-slate-900/90 to-violet-950/40 p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="rounded-2xl sm:rounded-3xl border border-teal-500/25 bg-gradient-to-r from-teal-950/50 via-slate-900/90 to-violet-950/40 p-4 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-teal-400">
-            <Fingerprint className="w-4 h-4" />
-            Motor Biométrico DSP Multi-Domínio • Limiar Atual: {Math.round((threshold || 0.72) * 100)}%
+          <div className="inline-flex items-center gap-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-teal-400">
+            <Fingerprint className="w-4 h-4 shrink-0" />
+            Motor Biométrico DSP • Limiar: {Math.round((threshold || 0.72) * 100)}%
           </div>
-          <h2 className="text-2xl font-bold text-white">
+          <h2 className="text-xl sm:text-2xl font-bold text-white">
             Sintonia Vocal & Identificação de Locutores
           </h2>
-          <p className="text-sm text-slate-300 max-w-2xl">
+          <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
             Cada pessoa calibrada tem memória, despertadores, compras e contas exclusivos. Quem preferir não calibrar a voz é atendido normalmente no perfil <strong className="text-slate-100">Usuário Comum</strong>.
           </p>
         </div>
 
         {/* Live Blind Speaker Verification Box */}
-        <div className="shrink-0 flex flex-col items-start lg:items-end gap-2">
+        <div className="shrink-0 flex flex-col items-stretch lg:items-end gap-2">
           <button
             type="button"
             onClick={toggleLiveProbe}
             disabled={probeBusy || isRecording}
-            className={`inline-flex items-center gap-2.5 rounded-2xl px-5 py-3 text-sm font-bold transition shadow-lg cursor-pointer ${
+            className={`w-full lg:w-auto inline-flex items-center justify-center gap-2.5 rounded-2xl px-4 sm:px-5 py-3 text-xs sm:text-sm font-bold transition shadow-lg cursor-pointer ${
               probing
                 ? 'bg-amber-500 text-slate-950 animate-pulse'
                 : 'bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-200'

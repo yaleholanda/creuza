@@ -160,15 +160,17 @@ export class WavRecorder {
     if (!this.hasSpoken) {
       this.noiseFloor = 0.92 * this.noiseFloor + 0.08 * Math.min(rms, 0.03);
     }
-    const voiceThresh = Math.max(0.018, this.noiseFloor * 2.6);
+    const startThresh = Math.max(0.017, this.noiseFloor * 2.5);
+    const keepThresh = Math.max(0.012, this.noiseFloor * 1.7);
+    const voiceThresh = this.hasSpoken ? keepThresh : startThresh;
     if (rms > voiceThresh) {
       this.hasSpoken = true;
       this.lastVoiceTime = now;
     } else if (
       this.onAutoSilenceStop &&
       this.hasSpoken &&
-      elapsed > 1.2 &&
-      now - this.lastVoiceTime > 1150
+      elapsed > 1.5 &&
+      now - this.lastVoiceTime > 2200
     ) {
       const cb = this.onAutoSilenceStop;
       this.onAutoSilenceStop = null;
@@ -223,16 +225,18 @@ export class LocalVadWakeListener {
     this.onStateChange = onStateChange;
     this.active = false;
     this.paused = false;
+    this.commandMode = false;
     this.audioCtx = null;
     this.stream = null;
     this.processor = null;
     this.source = null;
 
-    this.preRollMaxChunks = 4; // ~450 ms pre-roll
+    this.preRollMaxChunks = 6; // ~500 ms pre-roll
     this.preRoll = [];
     this.speechChunks = [];
     this.inSpeech = false;
-    this.silenceChunks = 0;
+    this.speechStartTime = 0;
+    this.lastVoiceTime = 0;
     this.noiseFloor = 0.008;
   }
 
@@ -261,12 +265,15 @@ export class LocalVadWakeListener {
       for (let i = 0; i < down.length; i++) sumSq += down[i] * down[i];
       const rms = Math.sqrt(sumSq / Math.max(1, down.length));
 
+      const now = performance.now();
+
       if (!this.inSpeech) {
         this.noiseFloor = 0.94 * this.noiseFloor + 0.06 * Math.min(rms, 0.035);
-        const startThresh = Math.max(0.019, this.noiseFloor * 2.75);
+        const startThresh = Math.max(0.017, this.noiseFloor * 2.55);
         if (rms > startThresh) {
           this.inSpeech = true;
-          this.silenceChunks = 0;
+          this.speechStartTime = now;
+          this.lastVoiceTime = now;
           this.speechChunks = [...this.preRoll, down];
           if (this.onStateChange) this.onStateChange('capturing');
         } else {
@@ -275,26 +282,36 @@ export class LocalVadWakeListener {
         }
       } else {
         this.speechChunks.push(down);
-        const keepThresh = Math.max(0.014, this.noiseFloor * 2.0);
-        if (rms < keepThresh) {
-          this.silenceChunks += 1;
-        } else {
-          this.silenceChunks = 0;
+        const keepThresh = Math.max(0.011, this.noiseFloor * 1.65);
+        if (rms >= keepThresh) {
+          this.lastVoiceTime = now;
         }
 
         const totalSamples = this.speechChunks.reduce((a, c) => a + c.length, 0);
         const durationSec = totalSamples / TARGET_SAMPLE_RATE;
+        const silenceMs = now - this.lastVoiceTime;
+        const spokenMs = this.lastVoiceTime - this.speechStartTime;
 
-        // End of utterance after ~750 ms silence or max 10.5s segment
-        if (this.silenceChunks >= 8 || durationSec >= 10.5) {
+        // Smart adaptive end-of-speech patience (measured in real ms, independent of device sample rate):
+        // - Short burst (< 1.35s, e.g. just calling "Fernanda"): wait 1.1s so wake-word feels responsive
+        // - Longer phrase or armed command mode: wait 2.2s so natural thinking pauses NEVER cut off the user!
+        const silenceTargetMs = this.commandMode
+          ? 2200
+          : spokenMs < 1350
+          ? 1100
+          : 2200;
+        const minDurationSec = this.commandMode ? 0.45 : 0.48;
+
+        if (silenceMs >= silenceTargetMs || durationSec >= 20.0) {
           this.inSpeech = false;
-          this.silenceChunks = 0;
+          this.speechStartTime = 0;
+          this.lastVoiceTime = 0;
           const captured = this.speechChunks;
           this.speechChunks = [];
           this.preRoll = [];
           if (this.onStateChange) this.onStateChange('listening');
 
-          if (durationSec >= 0.75 && this.onUtteranceWav) {
+          if (durationSec >= minDurationSec && this.onUtteranceWav) {
             const merged = new Float32Array(totalSamples);
             let pos = 0;
             for (const c of captured) {
@@ -322,6 +339,13 @@ export class LocalVadWakeListener {
     if (this.paused) {
       this.inSpeech = false;
       this.speechChunks = [];
+    }
+  }
+
+  setCommandMode(val) {
+    this.commandMode = Boolean(val);
+    if (this.commandMode) {
+      this.lastVoiceTime = performance.now();
     }
   }
 
@@ -463,6 +487,62 @@ export function playSpatialTransitionChime() {
     osc.start();
     osc.stop(ctx.currentTime + 0.24);
     setTimeout(() => ctx.close().catch(() => {}), 350);
+  } catch {}
+}
+
+/**
+ * Sinal sonoro suave de confirmação quando a assistente é chamada pelo nome
+ * e fica aguardando o comando do usuário (sem interromper falando).
+ */
+export function playWakeActivationChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const notes = [
+      { freq: 523.25, start: 0.0, dur: 0.12, gain: 0.08 },
+      { freq: 783.99, start: 0.09, dur: 0.22, gain: 0.09 },
+    ];
+    notes.forEach(({ freq, start, dur, gain: peak }) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + start);
+      gain.gain.setValueAtTime(0.0001, now + start);
+      gain.gain.exponentialRampToValueAtTime(peak, now + start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + start);
+      osc.stop(now + start + dur + 0.02);
+    });
+    setTimeout(() => ctx.close().catch(() => {}), 450);
+  } catch {}
+}
+
+/**
+ * Sinal sonoro bem discreto quando o tempo de espera por comando expira em silêncio.
+ */
+export function playWakeDisarmChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(493.88, now);
+    osc.frequency.exponentialRampToValueAtTime(349.23, now + 0.16);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.045, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.2);
+    setTimeout(() => ctx.close().catch(() => {}), 320);
   } catch {}
 }
 

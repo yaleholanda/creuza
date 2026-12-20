@@ -125,32 +125,32 @@ export default function OnboardingModal({ initialConfig, passages, onComplete })
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-xl p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-xl p-2.5 sm:p-4 overflow-y-auto">
       <motion.div
         initial={{ opacity: 0, scale: 0.94, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        className="w-full max-w-3xl rounded-3xl border border-slate-800/90 bg-slate-900/95 shadow-2xl shadow-teal-950/40 overflow-hidden my-auto"
+        className="w-full max-w-3xl max-h-[92dvh] overflow-y-auto rounded-2xl sm:rounded-3xl border border-slate-800/90 bg-slate-900/95 shadow-2xl shadow-teal-950/40 my-auto"
       >
         {/* Header Bar */}
-        <div className="bg-gradient-to-r from-teal-500/15 via-violet-500/10 to-sky-500/15 border-b border-slate-800 px-8 py-6 flex items-center justify-between">
-          <div className="flex items-center gap-3.5">
-            <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-teal-400 to-cyan-600 flex items-center justify-center shadow-lg shadow-teal-500/25">
-              <Sparkles className="w-6 h-6 text-slate-950" />
+        <div className="bg-gradient-to-r from-teal-500/15 via-violet-500/10 to-sky-500/15 border-b border-slate-800 px-4 py-4 sm:px-8 sm:py-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 sm:h-12 sm:w-12 rounded-2xl bg-gradient-to-br from-teal-400 to-cyan-600 flex items-center justify-center shadow-lg shadow-teal-500/25 shrink-0">
+              <Sparkles className="w-5 h-5 sm:w-6 sm:h-6 text-slate-950" />
             </div>
-            <div>
-              <span className="text-xs font-semibold uppercase tracking-wider text-teal-400">
-                Configuração Inicial da Intranet • Passo {step} de 2
+            <div className="min-w-0">
+              <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-teal-400">
+                Configuração Inicial • Passo {step} de 2
               </span>
-              <h2 className="text-xl font-bold text-white">
+              <h2 className="text-base sm:text-xl font-bold text-white leading-snug">
                 {step === 1
-                  ? 'Personalidade, Voz e Identidade da Assistente'
+                  ? 'Personalidade, Voz e Identidade'
                   : 'Sintonia Biométrica da Sua Voz (Opcional)'}
               </h2>
             </div>
           </div>
-          <div className="flex gap-2">
-            <div className={`h-2 w-8 rounded-full transition-colors ${step >= 1 ? 'bg-teal-400' : 'bg-slate-700'}`} />
-            <div className={`h-2 w-8 rounded-full transition-colors ${step >= 2 ? 'bg-teal-400' : 'bg-slate-700'}`} />
+          <div className="flex gap-1.5 sm:gap-2 shrink-0">
+            <div className={`h-2 w-6 sm:w-8 rounded-full transition-colors ${step >= 1 ? 'bg-teal-400' : 'bg-slate-700'}`} />
+            <div className={`h-2 w-6 sm:w-8 rounded-full transition-colors ${step >= 2 ? 'bg-teal-400' : 'bg-slate-700'}`} />
           </div>
         </div>
 
@@ -162,7 +162,7 @@ export default function OnboardingModal({ initialConfig, passages, onComplete })
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -24 }}
               onSubmit={handleSaveStep1}
-              className="p-8 space-y-6"
+              className="p-4 sm:p-8 space-y-5 sm:space-y-6"
             >
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>

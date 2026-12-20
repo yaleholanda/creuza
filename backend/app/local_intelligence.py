@@ -24,6 +24,7 @@ Desenvolvido sob medida em Python + NumPy sem qualquer dependência de APIs paga
 
 from __future__ import annotations
 
+import difflib
 import hashlib
 import math
 import re
@@ -91,33 +92,88 @@ def parse_spoken_words_to_int(phrase: str) -> Optional[int]:
     return total if matched_any else None
 
 
+def _parse_numeric_amount_str(raw: str) -> Optional[float]:
+    """
+    Parse monetary number string handling both Brazilian ('1.200,50', '1.200', '129,90')
+    and English/Whisper ('1,200', '1,200.50', '245.90') formatting safely.
+    """
+    s = (raw or "").strip()
+    if not s:
+        return None
+    # Brazilian thousands with optional decimals: 1.200 or 1.200,50
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?", s):
+        s = s.replace(".", "").replace(",", ".")
+    # English/Whisper thousands with optional decimals: 1,200 or 1,200.50
+    elif re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?", s):
+        s = s.replace(",", "")
+    else:
+        s = s.replace(",", ".")
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def format_brl_spoken(val: float) -> str:
+    """Format float currency cleanly for natural Brazilian Portuguese TTS."""
+    v = round(float(val or 0.0), 2)
+    reais = int(v)
+    cents = int(round((v - reais) * 100))
+    if cents == 100:
+        reais += 1
+        cents = 0
+    r_word = "real" if reais == 1 else "reais"
+    if cents > 0:
+        c_word = "centavo" if cents == 1 else "centavos"
+        if reais == 0:
+            return f"{cents} {c_word}"
+        return f"{reais} {r_word} e {cents} {c_word}"
+    return f"{reais} {r_word}"
+
+
 def extract_currency_amount_pt(text: str) -> Optional[float]:
-    """Extract monetary value from digits ('R$ 245,90', '129 reais') or spoken words ('duzentos e cinquenta reais')."""
+    """Extract monetary value from digits ('R$ 1.200,00', 'R$ 1,200', '129 reais') or spoken words ('mil e duzentos reais')."""
     norm = normalize_pt(text)
 
-    # 1. Explicit numeric currency: R$ 245,90 or 245.90 reais / conto
-    m_num = re.search(r"(?:r\$\s*)?(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:reais|real|conto|contos|pilas?)?", norm)
-    # Avoid capturing dates like 'dia 15' as amount if 'reais/r$' or larger value exists
-    all_nums = re.findall(r"(?:r\$\s*)(\d+(?:[.,]\d{1,2})?)|(\d+(?:[.,]\d{1,2})?)\s*(?:reais|real|conto|contos)", norm)
+    # 1. Explicit numeric currency: R$ 1.200,50 | R$ 1,200 | 245,90 reais / conto
+    num_pat = r"\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d{1,6}(?:[.,]\d{1,2})?"
+    all_nums = re.findall(
+        rf"(?:r\$\s*)({num_pat})|({num_pat})\s*(?:reais|real|conto|contos|pilas?)\b",
+        norm,
+    )
     if all_nums:
         raw_v = all_nums[0][0] or all_nums[0][1]
-        return float(raw_v.replace(",", "."))
+        parsed = _parse_numeric_amount_str(raw_v)
+        if parsed is not None:
+            return parsed
 
-    # 2. Spoken currency words before 'reais': e.g. 'duzentos e quarenta e cinco reais e cinquenta centavos'
-    m_words = re.search(r"((?:(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos|mil|e)\s+)+)(?:reais|real|conto|contos)", norm)
+    # 2. Spoken currency words before 'reais': e.g. 'mil e duzentos reais e cinquenta centavos'
+    num_word_alt = (
+        "um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|"
+        "quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta|"
+        "quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento|duzentos|duzentas|"
+        "trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|"
+        "seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas|mil"
+    )
+    m_words = re.search(
+        rf"\b((?:(?:{num_word_alt}|e)\s+)+)(?:reais|real|conto|contos)\b",
+        norm,
+    )
     if m_words:
-        reais = parse_spoken_words_to_int(m_words.group(1)) or 0
-        centavos = 0
-        m_cent = re.search(r"reais\s+e\s+([a-z\s]+?)\s+centavos", norm)
-        if m_cent:
-            centavos = parse_spoken_words_to_int(m_cent.group(1)) or 0
-        return float(reais) + float(centavos) / 100.0
+        reais = parse_spoken_words_to_int(m_words.group(1))
+        if reais is not None:
+            centavos = 0
+            m_cent = re.search(r"reais\s+e\s+([a-z\s]+?)\s+centavos", norm)
+            if m_cent:
+                centavos = parse_spoken_words_to_int(m_cent.group(1)) or 0
+            return float(reais) + float(centavos) / 100.0
 
-    # 3. Fallback standalone number (excluding 'dia X')
-    cleaned_no_day = re.sub(r"\bdia\s+\d{1,2}\b", "", norm)
-    m_plain = re.search(r"\b(\d{1,6}(?:[.,]\d{1,2})?)\b", cleaned_no_day)
+    # 3. Fallback standalone number (excluding dates like 'dia 5 de janeiro' or '05/01')
+    cleaned_no_dates = re.sub(r"\bdia\s+\d{1,2}(?:\s+de\s+[a-z]+)?\b", "", norm)
+    cleaned_no_dates = re.sub(r"\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b", "", cleaned_no_dates)
+    m_plain = re.search(rf"\b({num_pat})\b", cleaned_no_dates)
     if m_plain:
-        return float(m_plain.group(1).replace(",", "."))
+        return _parse_numeric_amount_str(m_plain.group(1))
     return None
 
 
@@ -201,6 +257,22 @@ def extract_weekdays_pt(text: str) -> List[str]:
     return found
 
 
+PT_MONTHS: Dict[str, int] = {
+    "janeiro": 1, "jan": 1,
+    "fevereiro": 2, "fev": 2,
+    "marco": 3, "mar": 3,
+    "abril": 4, "abr": 4,
+    "maio": 5, "mai": 5,
+    "junho": 6, "jun": 6,
+    "julho": 7, "jul": 7,
+    "agosto": 8, "ago": 8,
+    "setembro": 9, "set": 9,
+    "outubro": 10, "out": 10,
+    "novembro": 11, "nov": 11,
+    "dezembro": 12, "dez": 12,
+}
+
+
 def extract_due_date_pt(text: str, now: Optional[datetime] = None) -> str:
     now = now or datetime.now()
     norm = normalize_pt(text)
@@ -226,20 +298,164 @@ def extract_due_date_pt(text: str, now: Optional[datetime] = None) -> str:
         except ValueError:
             pass
 
-    m_day = re.search(r"\bdia\s+(\d{1,2})\b", norm)
+    # Named Brazilian Portuguese month: "dia 5 de janeiro", "15 de marco", "dia vinte de fevereiro"
+    month_alt = "|".join(sorted(PT_MONTHS.keys(), key=len, reverse=True))
+    m_named = re.search(
+        rf"\b(?:dia\s+)?(\d{{1,2}}|[a-z]+(?:\s+e\s+[a-z]+)?)\s+de\s+({month_alt})\b(?:\s+de\s+(\d{{4}}))?",
+        norm,
+    )
+    if m_named:
+        raw_d, m_name, raw_y = m_named.group(1), m_named.group(2), m_named.group(3)
+        day = int(raw_d) if raw_d.isdigit() else parse_spoken_words_to_int(raw_d)
+        month = PT_MONTHS.get(m_name)
+        if day and month and 1 <= day <= 31:
+            year = int(raw_y) if raw_y else now.year
+            try:
+                cand = datetime(year, month, day)
+                if not raw_y and cand.date() < now.date():
+                    cand = datetime(year + 1, month, day)
+                return cand.strftime("%Y-%m-%d")
+            except ValueError:
+                pass
+
+    # Day only: "dia 15" or "dia cinco"
+    m_day = re.search(r"\bdia\s+(\d{1,2}|[a-z]+(?:\s+e\s+[a-z]+)?)\b", norm)
     if m_day:
-        day = int(m_day.group(1))
-        year, month = now.year, now.month
-        if day < now.day:
-            month = 1 if month == 12 else month + 1
-            if month == 1:
-                year += 1
-        try:
-            return datetime(year, month, day).strftime("%Y-%m-%d")
-        except ValueError:
-            pass
+        raw_d = m_day.group(1)
+        day = int(raw_d) if raw_d.isdigit() else parse_spoken_words_to_int(raw_d)
+        if day and 1 <= day <= 31:
+            year, month = now.year, now.month
+            if day < now.day:
+                month = 1 if month == 12 else month + 1
+                if month == 1:
+                    year += 1
+            try:
+                return datetime(year, month, day).strftime("%Y-%m-%d")
+            except ValueError:
+                pass
 
     return ""
+
+
+def extract_bill_recurrence_pt(text: str) -> str:
+    """Extract optional bill recurrence ('mensal', 'quinzenal', 'semanal', 'anual', or '')."""
+    norm = normalize_pt(text)
+    if any(k in norm for k in ["todo mes", "todos os meses", "mensal", "mensalmente", "por mes"]):
+        return "mensal"
+    if any(k in norm for k in ["quinzenal", "quinzenalmente", "15 em 15 dias", "cada 15 dias"]):
+        return "quinzenal"
+    if any(k in norm for k in ["toda semana", "todas as semanas", "semanal", "semanalmente", "por semana"]):
+        return "semanal"
+    if any(k in norm for k in ["todo ano", "todos os anos", "anual", "anualmente", "por ano"]):
+        return "anual"
+    return ""
+
+
+def extract_reminder_priority_pt(text: str) -> Optional[str]:
+    """Extract explicit reminder priority ('alta', 'media', 'baixa') or None if not specified."""
+    norm = normalize_pt(text)
+    if any(k in norm for k in ["prioridade alta", "urgente", "importante", "critico", "critica", "alta"]):
+        return "alta"
+    if any(k in norm for k in ["prioridade media", "media", "normal", "moderada"]):
+        return "media"
+    if any(k in norm for k in ["prioridade baixa", "baixa", "pouca", "sem pressa", "tranquilo"]):
+        return "baixa"
+    return None
+
+
+def extract_reminder_title_pt(clause: str, is_followup: bool = False) -> Optional[str]:
+    """Extract what the reminder is about, stripping command verbs, dates/times, and priority words."""
+    stripped = (clause or "").strip()
+    if not stripped:
+        return None
+
+    # Remove command prefixes
+    stripped = re.sub(
+        r"^(?:(?:eu\s+)?(?:quero|queria|preciso)\s+(?:que\s+(?:voce|você)\s+)?)?(?:me\s+lembra(?:r)?\s+de|me\s+lembre\s+de|lembrete\s+(?:para|pra|de)|anota(?:r)?\s+(?:um\s+)?lembrete(?:\s+(?:para|pra|de))?|cadastra(?:r)?\s+(?:um\s+)?lembrete(?:\s+(?:para|pra|de))?|cria(?:r)?\s+(?:um\s+)?lembrete(?:\s+(?:para|pra|de))?|nao\s+me\s+deixa\s+esquecer\s+de|adiciona(?:r)?\s+(?:uma\s+)?tarefa(?:\s+(?:para|pra|de))?)\s*",
+        "",
+        stripped,
+        flags=re.IGNORECASE,
+    ).strip()
+
+    # Remove date/time phrases
+    month_alt = "|".join(sorted(PT_MONTHS.keys(), key=len, reverse=True))
+    stripped = re.sub(rf"\b(?:para\s+o\s+|para\s+|pra\s+|pro\s+|no\s+)?(?:dia\s+)?(?:\d{{1,2}}|[a-z]+)\s+de\s+(?:{month_alt})(?:\s+de\s+\d{{4}})?\b", " ", stripped, flags=re.IGNORECASE)
+    stripped = re.sub(r"\b(?:para\s+o\s+|para\s+|pra\s+|pro\s+|no\s+)?dia\s+\d{1,2}\b", " ", stripped, flags=re.IGNORECASE)
+    stripped = re.sub(r"\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b", " ", stripped, flags=re.IGNORECASE)
+    stripped = re.sub(r"\b(?:para\s+|pra\s+|as|às)?\s*\d{1,2}(?::\d{2}|h\d{0,2}|\s+horas?(?:\s+e\s+(?:meia|\d{1,2}))?)\b", " ", stripped, flags=re.IGNORECASE)
+    stripped = re.sub(r"\b(?:daqui\s+a|em)\s+(?:\d+|[a-z]+)\s*(?:minuto|minutos|hora|horas)\b", " ", stripped, flags=re.IGNORECASE)
+    stripped = re.sub(r"\b(?:para\s+|pra\s+)?(?:depois\s+de\s+amanha|depois\s+de\s+amanhã|amanha|amanhã|hoje|da\s+manha|da\s+manhã|da\s+tarde|da\s+noite|meio-dia|meia-noite)\b", " ", stripped, flags=re.IGNORECASE)
+
+    # Remove priority phrases
+    stripped = re.sub(r"\b(?:com\s+)?prioridade\s+(?:alta|m[eé]dia|baixa|normal)\b", " ", stripped, flags=re.IGNORECASE)
+    stripped = re.sub(r"\b(?:urgente|importante|cr[ií]tic[oa]|alta|m[eé]dia|baixa|normal)\b", " ", stripped, flags=re.IGNORECASE)
+
+    stripped = re.sub(r"^\s*(?:de|do|da|para|pra|com)\s+", "", stripped, flags=re.IGNORECASE)
+    stripped = re.sub(r"\s+(?:de|do|da|para|pra|com|e)\s*$", "", stripped, flags=re.IGNORECASE)
+    stripped = re.sub(r"[,.;:!?]+", " ", stripped)
+    stripped = re.sub(r"\s{2,}", " ", stripped).strip()
+
+    norm_s = normalize_pt(stripped)
+    if len(norm_s) < 2 or norm_s in {"lembrete", "um lembrete", "tarefa", "uma tarefa", "novo lembrete"}:
+        return None
+    return stripped[0].upper() + stripped[1:]
+
+
+_KNOWN_BILLS: List[Tuple[str, str]] = [
+    ("energia", "Energia Elétrica"), ("luz", "Conta de Luz"), ("agua", "Conta de Água"),
+    ("internet", "Internet / Fibra"), ("aluguel", "Aluguel"), ("condominio", "Condomínio"),
+    ("cartao", "Fatura do Cartão"), ("telefone", "Telefone / Celular"), ("celular", "Celular"),
+    ("gas", "Conta de Gás"), ("escola", "Mensalidade Escolar"), ("faculdade", "Faculdade"),
+    ("plano de saude", "Plano de Saúde"), ("academia", "Academia"), ("seguro", "Seguro"),
+    ("iptu", "IPTU"), ("ipva", "IPVA"), ("imposto", "Imposto / Taxa"),
+    ("financiamento", "Financiamento"), ("prestacao", "Prestação"), ("netflix", "Netflix"),
+]
+
+
+def extract_bill_title_pt(clause: str, is_followup: bool = False) -> Optional[str]:
+    """Extract bill name from clause or follow-up reply; returns None if no name was provided."""
+    norm = normalize_pt(clause)
+
+    # 1. Explicit name declaration: "o nome é aluguel", "chamada internet"
+    m_explicit = re.search(
+        r"(?:o\s+nome\s+[eé]|chamada|chamado|t[ií]tulo\s+[eé])\s+([a-zA-ZÀ-ÿ0-9\s]{2,35})",
+        clause,
+        flags=re.IGNORECASE,
+    )
+    if m_explicit:
+        cand = m_explicit.group(1).strip(" .,:;!?")
+        if cand:
+            return cand[0].upper() + cand[1:]
+
+    # 2. Known common Brazilian bills
+    for kw, nice_lbl in _KNOWN_BILLS:
+        if kw in norm:
+            return nice_lbl
+
+    # 3. Pattern "conta/boleto/fatura de/da/do <nome>"
+    m_bt = re.search(r"(?:conta|boleto|fatura)\s+(?:de|da|do)\s+([a-zA-ZÀ-ÿ0-9]+(?:\s+[a-zA-ZÀ-ÿ0-9]+)?)", clause, flags=re.I)
+    if m_bt:
+        cand_b = m_bt.group(1).strip()
+        first_tok = normalize_pt(cand_b).split()[0]
+        if first_tok not in {"pagar", "apagar", "valor", "reais", "dia", "um", "uma", "vence", "vencimento"}:
+            return cand_b[0].upper() + cand_b[1:]
+
+    # 4. In follow-up mode, user may answer just "Dentista, 200 reais, dia 10" or "Dentista"
+    if is_followup:
+        stripped = clause.strip()
+        # Strip dates FIRST so "dia 20" doesn't lose "20" to the currency regex and leave "Dia" behind
+        month_alt = "|".join(sorted(PT_MONTHS.keys(), key=len, reverse=True))
+        stripped = re.sub(rf"\b(?:para\s+o\s+|para\s+|pro\s+)?(?:dia\s+)?(?:\d{{1,2}}|[a-z]+)\s+de\s+(?:{month_alt})(?:\s+de\s+\d{{4}})?\b", " ", stripped, flags=re.IGNORECASE)
+        stripped = re.sub(r"\b(?:para\s+o\s+|para\s+|pro\s+)?dia\s+\d{1,2}\b", " ", stripped, flags=re.IGNORECASE)
+        stripped = re.sub(r"\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b", " ", stripped, flags=re.IGNORECASE)
+        # Strip currency numbers
+        stripped = re.sub(r"(?:r\$\s*)?\d+(?:[.,]\d+)?\s*(?:reais|real|conto|contos)?", " ", stripped, flags=re.IGNORECASE)
+        stripped = re.sub(r"\b(?:vence|vencimento|para|pra|amanha|amanhã|hoje|mensal|mensalmente|semanal|quinzenal|anual|unica|única|recorrente|recorrencia|recorrência|todo\s+m[eê]s|o\s+nome\s+[eé]|valor|de|da|do|no|na|dia)\b", " ", stripped, flags=re.IGNORECASE)
+        stripped = re.sub(r"[,.;:!?]+", " ", stripped).strip()
+        if len(normalize_pt(stripped)) >= 2:
+            return stripped[0].upper() + stripped[1:]
+
+    return None
 
 
 # ==================== VETORIZADOR SEMÂNTICO TF-IDF LOCAL (NUMPY) ====================
@@ -367,6 +583,17 @@ INTENT_CORPUS: List[Tuple[str, str]] = [
     ("delete_shopping_item", "tira o detergente da lista de compras"),
     ("delete_shopping_item", "remove pao da lista de compras"),
 
+    # Despensa (Pantry)
+    ("pantry_consume", "usei 1 leite"),
+    ("pantry_consume", "abri um leite hoje"),
+    ("pantry_consume", "acabou o leite"),
+    ("pantry_consume", "gastei 2 ovos"),
+    ("pantry_set", "temos 2 leites"),
+    ("pantry_set", "estamos com 3 pacotes de arroz na despensa"),
+    ("list_pantry", "abre a despensa"),
+    ("list_pantry", "o que tem na despensa"),
+    ("delete_pantry_item", "tira o leite da despensa"),
+
     # Contas e Finanças
     ("add_bill", "cadastra conta de luz de 245 reais"),
     ("add_bill", "lanca boleto de internet no valor de 129,90 vence dia 15"),
@@ -388,6 +615,10 @@ INTENT_CORPUS: List[Tuple[str, str]] = [
     ("teach_memory", "guarda na memoria que eu trabalho no setor financeiro"),
     ("teach_memory", "meu aniversario e dia 14 de marco"),
     ("teach_memory", "eu prefiro reunioes na parte da manha"),
+    ("delete_memory", "apaga da memoria que eu gosto de cafe"),
+    ("delete_memory", "esquece o que eu te falei sobre trabalho"),
+    ("delete_memory", "exclui essa memoria"),
+    ("delete_memory", "retira da minha memoria"),
     ("teach_memory", "minha esposa se chama mariana"),
     ("teach_memory", "sou alergico a camarao e amendoim"),
     ("teach_memory", "anota na minha memoria que meu ramal e 402"),
@@ -415,6 +646,8 @@ INTENT_CORPUS: List[Tuple[str, str]] = [
     ("navigate_settings", "quero mudar seu sotaque ou sua idade"),
     ("navigate_voice_lab", "quero calibrar minha voz"),
     ("navigate_voice_lab", "abre o laboratorio de sintonia de voz"),
+    ("navigate_logs", "abre os logs do sistema"),
+    ("navigate_logs", "mostra o registro de eventos e logs"),
 
     # Hora, Data e Cálculos
     ("time_date", "que horas sao agora"),
@@ -526,6 +759,10 @@ class PersonaComposer:
             return f"{base}{self.uname}"
         return f"{base}{self.uname}"
 
+    def ack(self, salt: str = "") -> str:
+        """Short, crisp confirmation for completed actions."""
+        return self._pick(["Feito!", "OK!", "Beleza!", "Pronto!", "Combinado!"], f"ack_{salt}")
+
     def greet(self) -> str:
         hour = datetime.now().hour
         period = "Bom dia" if hour < 12 else ("Boa tarde" if hour < 18 else "Boa noite")
@@ -538,12 +775,326 @@ class PersonaComposer:
 # ==================== UTILITÁRIOS DE CATEGORIZAÇÃO E FUZZY MATCH ====================
 
 SHOPPING_CATEGORY_KEYWORDS: List[Tuple[str, List[str]]] = [
-    ("Hortifruti", ["banana", "maca", "laranja", "uva", "tomate", "alface", "cebola", "alho", "batata", "cenoura", "fruta", "verdura", "legume", "limao", "abacate", "morango"]),
-    ("Padaria", ["pao", "queijo", "presunto", "bolo", "biscoito", "torrada", "manteiga", "requeijao", "leite", "iogurte"]),
-    ("Limpeza", ["detergente", "sabao", "amaciante", "desinfetante", "agua sanitaria", "esponja", "papel higienico", "alcool", "limpeza"]),
-    ("Farmácia", ["remedio", "dipirona", "paracetamol", "vitamina", "curativo", "shampoo", "sabonete", "pasta de dente", "farmacia"]),
-    ("Escritório", ["papel a4", "sulfite", "caneta", "toner", "cartucho", "grampeador", "caderno", "pilha"]),
+    ("Hortifruti", ["banana", "maca", "laranja", "uva", "tomate", "alface", "cebola", "alho", "batata", "cenoura", "fruta", "verdura", "legume", "limao", "abacate", "morango", "mamao", "melancia", "manga", "pera"]),
+    ("Padaria", ["pao", "queijo", "mussarela", "presunto", "bolo", "biscoito", "bolacha", "torrada", "manteiga", "margarina", "requeijao", "leite", "iogurte", "nata", "cream cheese"]),
+    ("Limpeza", ["detergente", "sabao", "amaciante", "desinfetante", "agua sanitaria", "esponja", "papel higienico", "papel toalha", "guardanapo", "saco de lixo", "alcool", "limpeza", "multiuso"]),
+    ("Farmácia", ["remedio", "dipirona", "paracetamol", "vitamina", "curativo", "shampoo", "xampu", "condicionador", "sabonete", "pasta de dente", "creme dental", "desodorante", "escova de dente", "farmacia", "absorvente"]),
+    ("Escritório", ["papel a4", "sulfite", "caneta", "toner", "cartucho", "grampeador", "caderno", "pilha", "post-it"]),
 ]
+
+_SHOPPING_GARBAGE_FRAGMENTS = {
+    "lista", "lixa", "lista de compras", "lixa de compras", "lista de compra",
+    "lista do mercado", "lista de mercado", "minha lista", "minha lista de compras",
+    "compras", "compra", "mercado", "tambem", "por favor", "ai", "la", "aqui",
+    "mais", "outro", "outra", "item", "itens", "coisa", "coisas", "algo", "isso",
+    "ele", "ela", "pra mim", "para mim", "voce", "eu", "me", "que", "quer", "quero",
+    "bom dia", "boa tarde", "boa noite", "tudo bem", "oi", "ola",
+    "adiciona", "adicionar", "adicionando", "adicione",
+    "coloca", "colocar", "colocando", "coloque",
+    "inclui", "incluir", "incluindo", "inclua",
+    "bota", "botar", "botando", "bote",
+    "poe", "ponha", "anota", "anotar", "comprar",
+    "na lista", "da lista", "nas compras", "no mercado",
+}
+
+_SHOPPING_COMMAND_ONLY_TOKENS = {
+    "eu", "voce", "tu", "ele", "ela", "me", "mim", "nos", "pra", "para", "por", "favor",
+    "oi", "ola", "ei", "bom", "boa", "dia", "tarde", "noite", "tudo", "bem",
+    "que", "quer", "quero", "queria", "preciso", "gostaria", "pode", "poderia", "vai", "vou",
+    "adiciona", "adicionar", "adicionando", "adicione",
+    "coloca", "colocar", "colocando", "coloque",
+    "inclui", "incluir", "incluindo", "inclua",
+    "bota", "botar", "botando", "bote", "poe", "ponha",
+    "anota", "anotar", "anotando", "anote", "acrescenta", "acrescentar",
+    "insere", "inserir", "registra", "registrar", "cadastra", "cadastrar",
+    "comprar", "compra", "lista", "lixa", "compras", "mercado",
+    "minha", "meu", "nossa", "nosso", "essa", "esta", "nessa", "nesta",
+    "na", "no", "nas", "nos", "da", "do", "das", "dos", "de", "em", "a", "o", "as", "os",
+    "um", "uma", "uns", "umas", "tambem", "mais", "ai", "la", "aqui", "agora", "ja",
+    "e", "ou", "item", "itens", "coisa", "coisas", "seguinte", "seguintes",
+}
+
+_SPOKEN_QTY_WORDS = {
+    "um": "1", "uma": "1", "dois": "2", "duas": "2", "tres": "3", "três": "3",
+    "quatro": "4", "cinco": "5", "seis": "6", "sete": "7", "oito": "8",
+    "nove": "9", "dez": "10", "meio": "0.5", "meia": "0.5",
+}
+
+
+def extract_shopping_items_pt(clause: str) -> List[Tuple[str, str]]:
+    """
+    Robustly extract `(item_name, quantity)` pairs from natural Portuguese shopping commands
+    regardless of word order (e.g. 'coloca na lista de compras açúcar',
+    'coloca na lista de compras também queijo, papel higiênico e açúcar',
+    'quero adicionar 2 litros de leite e pão de queijo na minha lista').
+    Rejects incomplete command-only sentences so verbs/phrases are NEVER added as items!
+    """
+    text = (clause or "").strip(" .!?;:,")
+    if not text:
+        return []
+
+    # Step 1: Remove shopping-list target phrases ANYWHERE in the sentence (including Whisper 'lixa de compras')
+    target_patterns = [
+        r"\b(?:na|a|da|em|para\s+a|pra|nessa|nesta)\s+(?:minha\s+|nossa\s+)?(?:lista|lixa)(?:\s+de\s+compras?|\s+do\s+mercado|\s+de\s+mercado)?\b",
+        r"\b(?:minha\s+|nossa\s+)?(?:lista|lixa)\s+(?:de\s+compras?|do\s+mercado|de\s+mercado)\b",
+        r"\b(?:nas|as|das|para\s+as|pras)\s+(?:minhas\s+)?compras\b",
+        r"\b(?:no|do|pro|para\s+o)\s+mercado\b",
+    ]
+    cleaned = text
+    for pat in target_patterns:
+        cleaned = re.sub(pat, " , ", cleaned, flags=re.IGNORECASE)
+
+    # Step 2: Strip greetings, polite/modal openers and shopping action verbs (iterative)
+    prefix_pat = (
+        r"^\s*(?:"
+        r"bom\s+dia|boa\s+tarde|boa\s+noite|tudo\s+bem|oi|ol[aá]|ei|"
+        r"(?:eu\s+)?(?:quer|quero|queria|preciso|gostaria)(?:\s+que\s+(?:voce|você))?(?:\s+de)?|"
+        r"(?:voce|você)\s+(?:pode|poderia)|pode|poderia|por\s+favor|me|pra\s+mim|para\s+mim|"
+        r"que\s+(?:voce|você)|(?:voce|você)|"
+        r"adiciona(?:r|ndo)?|adicione|coloca(?:r|ndo)?|coloque|"
+        r"inclui(?:r|ndo)?|inclua|bota(?:r|ndo)?|bote|"
+        r"p[oõ]e|ponha|anota(?:r|ndo)?|anote|"
+        r"acrescenta(?:r|ndo)?|acrescente|insere|inserir|registra(?:r)?|cadastra(?:r)?|"
+        r"compra(?:r|ndo)?|compre|"
+        r"tamb[eé]m|mais|a[ií]|l[aá]|aqui|j[aá]|agora|o\s+seguinte|os\s+seguintes|os\s+itens|o\s+item"
+        r")(?:\s+|[,.:;!?-]+\s*|$)"
+    )
+    for _ in range(12):
+        nxt = re.sub(prefix_pat, "", cleaned, flags=re.IGNORECASE).strip(" ,.:;!?-")
+        if nxt == cleaned:
+            break
+        cleaned = nxt
+
+    # Strip trailing polite fillers, ellipsis, and dangling conjunctions ("queijo e...")
+    cleaned = re.sub(
+        r"(?:\s+|,\s*)(?:tamb[eé]m|por\s+favor|por\s+gentileza|pra\s+mim|para\s+mim|a[ií]|l[aá]|obrigad[oa]|valeu|e|ou)\s*[.…]*\s*$",
+        "",
+        cleaned,
+        flags=re.IGNORECASE,
+    ).strip(" ,.:;!?-…")
+
+    if not cleaned:
+        return []
+
+    # Step 3: Split multiple items cleanly by ',', ';', ' e ', ' mais '
+    raw_parts = re.split(r"\s*[,;/]\s*|\s+\be\b\s+|\s+\bmais\b\s+", cleaned, flags=re.IGNORECASE)
+
+    results: List[Tuple[str, str]] = []
+    seen_norm = set()
+
+    for raw in raw_parts:
+        piece = raw.strip(" .!?;:,\"'-")
+        if not piece:
+            continue
+
+        # Strip leftover leading/trailing command words on individual fragments
+        for _ in range(6):
+            nxt = re.sub(
+                r"^(?:tamb[eé]m|mais|a[ií]|l[aá]|por\s+favor|pra\s+mim|para\s+mim|quer|quero|que|voce|você|adiciona(?:r|ndo)?|adicione|coloca(?:r|ndo)?|coloque|inclui(?:r|ndo)?|bota(?:r|ndo)?|comprar|uns|umas|o|a|os|as|no|na|nos|nas|de|do|da|dos|das)\s+",
+                "",
+                piece,
+                flags=re.IGNORECASE,
+            ).strip(" .!?;:,-")
+            if nxt == piece:
+                break
+            piece = nxt
+
+        piece = re.sub(
+            r"\s+(?:tamb[eé]m|por\s+favor|pra\s+mim|para\s+mim|a[ií]|l[aá]|na\s+lista|e|ou)$",
+            "",
+            piece,
+            flags=re.IGNORECASE,
+        ).strip(" .!?;:,-…")
+
+        p_norm = normalize_pt(piece)
+        p_tokens = [tok for tok in p_norm.split() if tok]
+        if len(p_norm) < 2 or p_norm in _SHOPPING_GARBAGE_FRAGMENTS:
+            continue
+        # Reject any fragment composed EXCLUSIVELY of command/pronoun/stopword tokens!
+        if p_tokens and all(tok in _SHOPPING_COMMAND_ONLY_TOKENS for tok in p_tokens):
+            continue
+        if any(phrase in p_norm for phrase in ("lista de compra", "lixa de compra", "lista do mercado", "colocando a lista", "coloca na lista", "adiciona na lista")):
+            continue
+
+        # Extract numeric or spoken quantity: e.g. "2 litros de leite", "um pacote de açúcar", "meio quilo de queijo"
+        qty = "1 un"
+        iname = piece
+
+        m_num_q = re.match(
+            r"^(\d+(?:[.,]\d+)?)\s*(kg|quilos?|kilos?|g|gramas?|l|litros?|ml|un|unidades?|pacotes?|pct|caixas?|cx|latas?|garrafas?|rolos?|potes?|bandejas?|sacos?|d[uú]zias?)?\s+(?:de\s+)?(.+)$",
+            piece,
+            flags=re.IGNORECASE,
+        )
+        m_word_q = re.match(
+            r"^(um|uma|dois|duas|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez|meio|meia)\s+(quilos?|kilos?|gramas?|litros?|unidades?|pacotes?|caixas?|latas?|garrafas?|rolos?|potes?|bandejas?|sacos?|d[uú]zias?)\s+(?:de\s+)?(.+)$",
+            piece,
+            flags=re.IGNORECASE,
+        )
+        m_bare_word_q = re.match(
+            r"^(dois|duas|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez)\s+(.+)$",
+            piece,
+            flags=re.IGNORECASE,
+        )
+
+        if m_num_q:
+            unit = (m_num_q.group(2) or "un").strip()
+            qty = f"{m_num_q.group(1)} {unit}"
+            iname = m_num_q.group(3).strip()
+        elif m_word_q:
+            q_num = _SPOKEN_QTY_WORDS.get(normalize_pt(m_word_q.group(1)), "1")
+            qty = f"{q_num} {m_word_q.group(2).strip()}"
+            iname = m_word_q.group(3).strip()
+        elif m_bare_word_q:
+            q_num = _SPOKEN_QTY_WORDS.get(normalize_pt(m_bare_word_q.group(1)), "1")
+            qty = f"{q_num} un"
+            iname = m_bare_word_q.group(2).strip()
+        else:
+            # Strip indefinite singular article "um queijo" / "uma manteiga"
+            iname = re.sub(r"^(?:um|uma)\s+", "", iname, flags=re.IGNORECASE).strip()
+
+        in_norm = normalize_pt(iname)
+        in_tokens = [tok for tok in in_norm.split() if tok]
+        if (
+            len(in_norm) < 2
+            or in_norm in _SHOPPING_GARBAGE_FRAGMENTS
+            or in_norm in seen_norm
+            or (in_tokens and all(tok in _SHOPPING_COMMAND_ONLY_TOKENS for tok in in_tokens))
+        ):
+            continue
+        seen_norm.add(in_norm)
+
+        clean_name = iname[0].upper() + iname[1:]
+        results.append((clean_name, qty))
+
+    return results
+
+
+def match_known_product(raw_name: str, known_products: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Snap a spoken shopping item name to a previously purchased product when strongly similar."""
+    if not known_products or not raw_name:
+        return None
+    n_raw = normalize_pt(raw_name)
+    best_kp = None
+    best_sim = 0.0
+    for kp in known_products:
+        n_kp = kp.get("norm_name") or normalize_pt(kp.get("name", ""))
+        if not n_kp:
+            continue
+        if n_raw == n_kp:
+            return kp
+        sim = difflib.SequenceMatcher(None, n_raw, n_kp).ratio()
+        if sim > best_sim:
+            best_sim = sim
+            best_kp = kp
+    return best_kp if best_sim >= 0.78 else None
+
+
+def _singularize_pt_noun(name: str) -> str:
+    """Light singularization for common Portuguese pantry plurals ('leites'->'leite', 'ovos'->'ovo', 'paes'->'pao')."""
+    s = (name or "").strip()
+    if not s:
+        return s
+    words = s.split()
+    out = []
+    for w in words:
+        nw = normalize_pt(w)
+        if len(nw) >= 4 and nw.endswith("oes"):
+            out.append(w[:-3] + "ão")
+        elif len(nw) >= 4 and nw.endswith("aes"):
+            out.append(w[:-3] + "ão")
+        elif len(nw) >= 4 and nw.endswith("is") and not nw.endswith("ais"):
+            out.append(w[:-2] + "l")
+        elif len(nw) >= 4 and nw.endswith("s") and not nw.endswith("ss"):
+            out.append(w[:-1])
+        else:
+            out.append(w)
+    return " ".join(out)
+
+
+def extract_pantry_updates_pt(
+    clause: str,
+    known_products: List[Dict[str, Any]],
+    pantry_items: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """
+    Extract `(item_name, quantity, unit, category)` from spoken pantry updates like:
+      - 'usei 1 leite', 'abri um pacote de café', 'acabou o leite'
+      - 'temos 2 leites', 'estamos com 3 pacotes de arroz na despensa'
+    """
+    text = (clause or "").strip(" .!?;:,")
+    if not text:
+        return []
+
+    cleaned = re.sub(
+        r"\b(?:na|da|em|para\s+a|pra)\s+(?:minha\s+|nossa\s+)?despensa\b",
+        " , ",
+        text,
+        flags=re.IGNORECASE,
+    )
+    cleaned = re.sub(
+        r"^\s*(?:eu\s+)?(?:usei|abri|gastei|consumi|peguei|tirei|retirei|temos|estamos\s+com|tenho|tem|h[aá]|coloca|bota|adiciona|acabou|acabaram)\s+",
+        "",
+        cleaned,
+        flags=re.IGNORECASE,
+    ).strip(" ,.:;!?-")
+    cleaned = re.sub(r"\s+(?:hoje|agora|a[ií]|l[aá]|por\s+favor)\s*$", "", cleaned, flags=re.IGNORECASE).strip(" ,.:;!?-")
+
+    if not cleaned:
+        return []
+
+    # Build combined lookup list (pantry_items first, then known_products)
+    catalog: List[Dict[str, Any]] = [
+        {"name": p["item_name"], "norm_name": p.get("norm_name") or normalize_pt(p["item_name"]), "category": p.get("category", "Mercado"), "unit": p.get("unit", "un")}
+        for p in (pantry_items or [])
+    ] + list(known_products or [])
+
+    parts = [p.strip(" .!?;:,") for p in re.split(r"\s*[,;/]\s*|\s+\be\b\s+", cleaned, flags=re.IGNORECASE) if p.strip()]
+    results: List[Dict[str, Any]] = []
+
+    for piece in parts:
+        piece = re.sub(r"^(?:o|a|os|as|uns|umas|de|do|da|dos|das)\s+", "", piece, flags=re.IGNORECASE).strip()
+        if not piece:
+            continue
+
+        qty_val = 1.0
+        unit = "un"
+        iname = piece
+
+        m_num = re.match(
+            r"^(\d+(?:[.,]\d+)?)\s*(kg|quilos?|kilos?|g|gramas?|l|litros?|ml|un|unidades?|pacotes?|pct|caixas?|cx|latas?|garrafas?|rolos?|potes?|bandejas?|sacos?|d[uú]zias?)?\s+(?:de\s+)?(.+)$",
+            piece,
+            flags=re.IGNORECASE,
+        )
+        m_word = re.match(
+            r"^(um|uma|dois|duas|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez|meio|meia)\s+(quilos?|kilos?|gramas?|litros?|unidades?|pacotes?|caixas?|latas?|garrafas?|rolos?|potes?|bandejas?|sacos?|d[uú]zias?)?\s*(?:de\s+)?(.+)$",
+            piece,
+            flags=re.IGNORECASE,
+        )
+
+        if m_num:
+            qty_val = float(m_num.group(1).replace(",", "."))
+            unit = (m_num.group(2) or "un").strip().lower()
+            iname = m_num.group(3).strip()
+        elif m_word:
+            qty_val = float(_SPOKEN_QTY_WORDS.get(normalize_pt(m_word.group(1)), "1"))
+            unit = (m_word.group(2) or "un").strip().lower()
+            iname = m_word.group(3).strip()
+
+        sing = _singularize_pt_noun(iname)
+        matched = match_known_product(sing, catalog) or match_known_product(iname, catalog)
+        final_name = matched["name"] if matched else (sing[0].upper() + sing[1:] if sing else iname)
+        cat = matched.get("category") if matched else infer_shopping_category(final_name)
+        if unit == "un" and matched and matched.get("unit"):
+            unit = matched["unit"]
+
+        results.append({
+            "item_name": final_name,
+            "quantity": qty_val,
+            "unit": unit,
+            "category": cat,
+        })
+
+    return results
 
 
 def infer_shopping_category(item_name: str) -> str:
@@ -554,13 +1105,40 @@ def infer_shopping_category(item_name: str) -> str:
     return "Mercado"
 
 
+_BILL_SYNONYMS: Dict[str, List[str]] = {
+    "luz": ["energia", "eletrica"],
+    "energia": ["luz", "eletrica"],
+    "internet": ["fibra", "wifi", "banda"],
+    "fibra": ["internet"],
+    "telefone": ["celular", "movel"],
+    "celular": ["telefone"],
+    "cartao": ["fatura", "credito"],
+    "fatura": ["cartao"],
+}
+
+
 def fuzzy_find_entity(query: str, items: List[Dict[str, Any]], text_key: str) -> Optional[Dict[str, Any]]:
-    """Find best matching entity in a list by token overlap and substring match."""
+    """Find best matching entity in a list by token overlap, synonyms, and phonetic/typo similarity."""
     if not items:
         return None
     q_norm = normalize_pt(query)
-    stop = {"o", "a", "os", "as", "de", "do", "da", "meu", "minha", "lembrete", "conta", "boleto", "item", "como", "pago", "paga", "comprado", "concluido", "feito", "marca", "marcar", "apaga", "exclui", "remove", "tira", "ja", "comprei", "paguei", "fiz"}
+    stop = {
+        "o", "a", "os", "as", "de", "do", "da", "dos", "das", "no", "na", "nos", "nas",
+        "meu", "minha", "meus", "minhas", "lembrete", "lembretes", "tarefa", "tarefas",
+        "conta", "contas", "boleto", "boletos", "fatura", "faturas", "mensalidade",
+        "alarme", "alarmes", "despertador", "despertadores", "memoria", "memorias", "lembranca",
+        "lista", "lixa", "compras", "mercado", "item", "itens", "como", "pago", "paga",
+        "comprado", "concluido", "feito", "marca", "marcar", "marque",
+        "apaga", "apagar", "apague", "exclui", "excluir", "exclua",
+        "deleta", "deletar", "delete", "remove", "remover", "remova",
+        "tira", "tirar", "tire", "retira", "retirar", "retire",
+        "cancela", "cancelar", "cancele", "descarta", "descartar", "esquece", "esquecer",
+        "ja", "comprei", "paguei", "quitei", "quita", "fiz", "que", "eu", "tal", "esse", "essa",
+    }
     q_tokens = {w for w in q_norm.split() if len(w) > 1 and w not in stop}
+    expanded_q_tokens = set(q_tokens)
+    for qt in q_tokens:
+        expanded_q_tokens.update(_BILL_SYNONYMS.get(qt, []))
 
     best_item = None
     best_score = 0.0
@@ -570,19 +1148,22 @@ def fuzzy_find_entity(query: str, items: List[Dict[str, Any]], text_key: str) ->
         if not cand_norm:
             continue
         if cand_norm in q_norm:
-            score = 1.0 + len(cand_norm) * 0.01
+            score = 1.2 + len(cand_norm) * 0.01
         else:
             c_tokens = {w for w in cand_norm.split() if len(w) > 1 and w not in stop}
-            if not c_tokens or not q_tokens:
+            if not c_tokens or not expanded_q_tokens:
                 score = 0.0
             else:
-                inter = len(q_tokens & c_tokens)
-                # Partial prefix match bonus
+                inter = float(len(expanded_q_tokens & c_tokens))
                 if inter == 0:
                     for qt in q_tokens:
                         for ct in c_tokens:
                             if (len(qt) >= 4 and ct.startswith(qt[:4])) or (len(ct) >= 4 and qt.startswith(ct[:4])):
                                 inter += 0.75
+                            elif len(qt) >= 4 and len(ct) >= 4:
+                                sim = difflib.SequenceMatcher(None, qt, ct).ratio()
+                                if sim >= 0.72:
+                                    inter += sim * 0.85
                 score = inter / max(1, min(len(q_tokens), len(c_tokens)))
         if score > best_score:
             best_score = score
@@ -654,6 +1235,8 @@ def detect_implicit_memory_fact(text: str) -> Optional[Tuple[str, str]]:
     norm = normalize_pt(text)
     if "?" in text or any(norm.startswith(q) for q in ("qual ", "quem ", "como ", "onde ", "quando ", "o que ")):
         return None
+    if any(k in norm for k in ("esquece", "esquecer", "esqueca", "apaga", "exclui", "deleta", "retira", "tira", "remove")):
+        return None
 
     patterns = [
         (r"\b(?:lembra que|lembre que|guarda na memoria que|anota na minha memoria que)\s+(.+)", "pessoal"),
@@ -673,9 +1256,40 @@ def detect_implicit_memory_fact(text: str) -> Optional[Tuple[str, str]]:
     return None
 
 
-def classify_with_rules_and_vectors(clause: str, user_id: str) -> str:
+_DELETE_VERBS = (
+    "apaga", "apagar", "apague",
+    "exclui", "excluir", "exclua",
+    "deleta", "deletar", "delete",
+    "remove", "remover", "remova",
+    "tira", "tirar", "tire",
+    "retira", "retirar", "retire",
+    "cancela", "cancelar", "cancele",
+    "descarta", "descartar", "descarte",
+    "limpa", "limpar", "limpe", "esvazia", "esvaziar", "zera", "zerar",
+)
+
+
+def _has_delete_verb(norm: str) -> bool:
+    padded = f" {norm} "
+    return any(f" {v} " in padded for v in _DELETE_VERBS)
+
+
+def _wants_clear_all(norm: str) -> bool:
+    padded = f" {norm} "
+    return any(
+        k in padded
+        for k in (" tudo ", " todos ", " todas ", " limpa ", " limpar ", " limpe ", " esvazia ", " esvaziar ", " zera ", " zerar ")
+    )
+
+
+def classify_with_rules_and_vectors(
+    clause: str,
+    user_id: str,
+    workspace: Optional[Dict[str, Any]] = None,
+) -> str:
     """Combine deterministic high-precision linguistic triggers with our TF-IDF vector classifier."""
     norm = normalize_pt(clause)
+    has_del = _has_delete_verb(norm)
 
     # Strong deterministic overrides for zero-ambiguity actions
     if evaluate_spoken_math(clause) is not None and any(k in norm for k in ["quanto", "calcula", "por cento", "%", "vezes", "dividido"]):
@@ -693,9 +1307,12 @@ def classify_with_rules_and_vectors(clause: str, user_id: str) -> str:
     if any(k in norm for k in ["configurac", "mudar sotaque", "mudar sua voz", "mudar sua idade"]):
         return "navigate_settings"
 
+    if any(k in norm for k in ["log", "logs", "registro de eventos", "historico de eventos"]):
+        return "navigate_logs"
+
     # Alarm rules
     if any(k in norm for k in ["despertador", "alarme", "me acorda", "me acorde"]):
-        if any(k in norm for k in ["apaga", "exclui", "remove", "deleta"]):
+        if has_del:
             return "delete_alarm"
         if any(k in norm for k in ["desativa", "desliga"]):
             return "toggle_alarm"
@@ -703,23 +1320,63 @@ def classify_with_rules_and_vectors(clause: str, user_id: str) -> str:
             return "create_alarm"
         return "list_alarms"
 
+    # Pantry (Despensa) rules: "usei/abri 1 leite", "acabou o leite", "temos 2 leites", "abre a despensa"
+    if any(k in norm for k in ["usei ", "abri ", "gastei ", "consumi ", "acabou o ", "acabou a ", "acabaram os ", "acabaram as "]) or (
+        "despensa" in norm and any(k in norm for k in ["tirei ", "peguei ", "usei ", "abri "])
+    ):
+        return "pantry_consume"
+
+    if any(k in norm for k in ["temos ", "estamos com ", "na despensa tem ", "tem na despensa", "tenho na despensa"]):
+        return "pantry_set"
+
+    if "despensa" in norm:
+        if has_del:
+            return "delete_pantry_item"
+        if any(k in norm for k in ["o que tem", "mostra", "abre", "como esta", "acabando", "faltando", "ver "]):
+            return "list_pantry"
+        return "pantry_set"
+
     # Shopping rules
-    if any(k in norm for k in ["lista de compras", "nas compras", "no mercado", "comprar "]):
+    has_add_verb = any(
+        k in norm
+        for k in [
+            "adiciona", "adicione", "coloca", "coloque", "inclui", "inclua",
+            "bota", "bote", "poe", "ponha", "anota", "anote", "acrescenta",
+            "insere", "inserir", "registra", "cadastra", "cria", "lanca",
+        ]
+    )
+    if any(k in norm for k in ["lista de compra", "lixa de compra", "lista do mercado", "lista de mercado", "nas compras", "no mercado", "comprar ", "na lista", "da lista"]):
         if any(k in norm for k in ["ja comprei", "marca como comprado", "marcar como comprado"]):
             return "check_shopping_item"
-        if any(k in norm for k in ["tira ", "remove ", "apaga ", "exclui "]):
+        if has_del and not has_add_verb:
             return "delete_shopping_item"
-        if any(k in norm for k in ["o que tem", "mostra", "abre", "quais", "falta comprar"]) and not any(k in norm for k in ["adiciona", "coloca", "inclui", "bota", "anota"]):
+        if any(k in norm for k in ["o que tem", "mostra", "mostrar", "abre", "abrir", "veja", "ver ", "quais", "falta comprar"]) and not has_add_verb:
             return "list_shopping"
         return "add_shopping_item"
 
-    # Bills rules
-    if any(k in norm for k in ["conta de", "boleto", "fatura", "contas a pagar", "minhas contas", "aluguel"]):
-        if any(k in norm for k in ["ja paguei", "marca como paga", "como pago", "quita", "quitei"]):
+    # Reminders priority check when explicitly phrased as a reminder ("me lembra de pagar o boleto...")
+    if any(k in norm for k in ["me lembra de", "me lembre de", "nao me deixa esquecer", "anota um lembrete", "cria um lembrete"]):
+        return "create_reminder"
+
+    # Direct bill payment check even without the word "conta" (e.g. "paguei a internet", "paguei a luz", "quitei o aluguel")
+    if (
+        any(k in norm for k in ["ja paguei", "paguei ", "quitei ", "quita ", "marca como paga", "marcar como paga", "marca como pago", "marcar como pago"])
+        and not any(k in norm for k in ["quanto", "que dia", "quando"])
+    ):
+        return "pay_bill"
+
+    # Bills rules (protect against Whisper mishearing "para pagar" as "para apagar"!)
+    if any(k in norm for k in ["conta de", "conta para", "conta do", "conta da", "uma conta", "nova conta", "boleto", "fatura", "contas a pagar", "minhas contas", "todas as contas", "aluguel", "condominio"]):
+        if any(k in norm for k in ["ja paguei", "marca como paga", "marcar como paga", "como pago", "quita", "quitei"]):
             return "pay_bill"
-        if any(k in norm for k in ["apaga", "exclui", "remove"]):
+        # Only treat as delete if user explicitly asks to delete AND didn't say an add verb or "para apagar" (typo for "para pagar")
+        norm_no_para_apagar = re.sub(r"\b(?:para|pra)\s+apagar\b", "para pagar", norm)
+        if not has_add_verb and _has_delete_verb(norm_no_para_apagar):
             return "delete_bill"
-        if extract_currency_amount_pt(clause) is not None and any(k in norm for k in ["cadastr", "adiciona", "lanca", "anota", "coloca", "nova", "valor", "reais", "r$"]):
+        if has_add_verb or "o nome e" in norm or (
+            extract_currency_amount_pt(clause) is not None
+            and any(k in norm for k in ["valor", "reais", "r$", "vence", "vencimento", "para pagar", "pra pagar", "para apagar"])
+        ):
             return "add_bill"
         return "list_bills"
 
@@ -727,11 +1384,17 @@ def classify_with_rules_and_vectors(clause: str, user_id: str) -> str:
     if any(k in norm for k in ["lembrete", "me lembra de", "me lembre de", "nao me deixa esquecer", "tarefa"]):
         if any(k in norm for k in ["conclui", "como feito", "como concluido", "ja fiz"]):
             return "complete_reminder"
-        if any(k in norm for k in ["apaga", "exclui", "remove"]):
+        if has_del:
             return "delete_reminder"
         if any(k in norm for k in ["mostra", "abre", "quais sao", "pendentes", "meus lembretes"]) and "me lembra de" not in norm:
             return "list_reminders"
         return "create_reminder"
+
+    # Memory delete rules ("esquece que...", "apaga da memória...", "retira da minha memória...")
+    if any(k in norm for k in ["esquece que", "esquecer que", "esquece o que", "esquece sobre", "esqueca"]) or (
+        any(k in norm for k in ["memoria", "memorias", "lembranca"]) and has_del
+    ):
+        return "delete_memory"
 
     # Memory teaching vs querying
     if detect_implicit_memory_fact(clause) is not None:
@@ -740,8 +1403,33 @@ def classify_with_rules_and_vectors(clause: str, user_id: str) -> str:
     if any(k in norm for k in ["o que voce sabe sobre mim", "minhas memorias", "voce lembra", "que eu te falei", "que eu gosto", "meu ramal", "meu setor"]):
         return "query_memory"
 
-    # Contextual follow-up ("e adiciona banana também")
+    # Smart cross-entity deletion when user omits the module name (e.g. "tira o queijo", "apaga o dentista", "exclui aluguel")
+    if has_del and workspace:
+        if fuzzy_find_entity(clause, workspace.get("shopping", []), "item_name"):
+            return "delete_shopping_item"
+        if fuzzy_find_entity(clause, workspace.get("pantry", []), "item_name"):
+            return "delete_pantry_item"
+        if fuzzy_find_entity(clause, workspace.get("bills", []), "title"):
+            return "delete_bill"
+        if fuzzy_find_entity(clause, workspace.get("reminders", []), "title"):
+            return "delete_reminder"
+        if fuzzy_find_entity(clause, workspace.get("memories", []), "fact"):
+            return "delete_memory"
+
+    # Contextual follow-up: pending slot from previous incomplete command (e.g. assistant asked "Quais itens?" or missing bill fields)
     prev_ctx = SHORT_TERM_CONTEXT.get(user_id, {})
+    pending_intent = prev_ctx.get("pending_intent")
+    pending_until = prev_ctx.get("pending_until")
+    if pending_intent and pending_until:
+        try:
+            if datetime.now() <= datetime.fromisoformat(pending_until):
+                if any(k in norm for k in ["cancela", "cancelar", "deixa pra la", "esquece", "nao precisa"]):
+                    return "cancel_pending"
+                return pending_intent
+        except Exception:
+            pass
+
+    # Contextual follow-up ("e adiciona banana também")
     if re.match(r"^(?:e\s+)?(?:adiciona|coloca|bota|inclui)\s+.+\s*(?:tambem)?$", norm) and prev_ctx.get("last_panel") == "shopping":
         return "add_shopping_item"
 
@@ -781,13 +1469,25 @@ def run_local_brain(
             "actions": [],
         }
 
+    # Strip leading greetings when followed by a substantive command ("Boa noite. Coloca pra mim...")
+    stripped_greet = re.sub(
+        r"^(?:(?:bom\s+dia|boa\s+tarde|boa\s+noite|oi|ol[aá]|ei|tudo\s+bem)[,!.\s]+)+",
+        "",
+        text,
+        flags=re.IGNORECASE,
+    ).strip()
+    if stripped_greet and len(normalize_pt(stripped_greet)) >= 3:
+        text_for_nlu = stripped_greet
+    else:
+        text_for_nlu = text
+
     # Check if user uttered two distinct commands separated by " e depois " / " e tambem "
-    clauses = re.split(r"\s+(?:e\s+depois|e\s+tambem|alem\s+disso)\s+", text, flags=re.IGNORECASE)
-    if len(clauses) == 1 and " e " in text.lower():
+    clauses = re.split(r"\s+(?:e\s+depois|e\s+tambem|alem\s+disso)\s+", text_for_nlu, flags=re.IGNORECASE)
+    if len(clauses) == 1 and " e " in text_for_nlu.lower():
         # Split on " e " ONLY if second half starts with an explicit action verb for another domain
         m_compound = re.match(
             r"^(.+?)\s+e\s+((?:adiciona|coloca|cadastra|cria|programa|me\s+lembra|me\s+acorda|abre|mostra|lanca)\s+.+)$",
-            text,
+            text_for_nlu,
             flags=re.IGNORECASE,
         )
         if m_compound:
@@ -797,34 +1497,62 @@ def run_local_brain(
     reply_parts: List[str] = []
     target_panel: Optional[str] = None
     gesture_reason = ""
+    expect_followup = False
+    next_pending_intent: Optional[str] = None
+    next_pending_bill: Optional[Dict[str, Any]] = None
+    next_pending_reminder: Optional[Dict[str, Any]] = None
+    next_pending_alarm: Optional[Dict[str, Any]] = None
+    clear_pending = False
 
     # Implicit background memory capture even during another command
     implicit_mem = detect_implicit_memory_fact(text)
 
     for idx, clause in enumerate(clauses):
-        intent = classify_with_rules_and_vectors(clause, uid)
+        intent = classify_with_rules_and_vectors(clause, uid, workspace=workspace)
         norm = normalize_pt(clause)
 
         # ---- 1. DESPERTADORES ----
         if intent == "create_alarm":
-            t_str = extract_time_pt(clause, now=now) or "07:00"
-            ring = "aurora"
+            prev_draft = dict(SHORT_TERM_CONTEXT.get(uid, {}).get("pending_alarm") or {})
+            t_str = extract_time_pt(clause, now=now) or prev_draft.get("time_str")
+
+            ring = prev_draft.get("ringtone") or "aurora"
             for r_opt in ("cristal", "marimba", "radar", "classico", "bossa", "aurora"):
                 if r_opt in norm:
                     ring = r_opt
                     break
+
             days = extract_weekdays_pt(clause)
-            # Extract custom label if any
-            lbl = "Despertador"
-            m_lbl = re.search(r"(?:para|pra|rotulo|chamado)\s+([a-zA-ZÀ-ÿ\s]{3,35})$", clause, flags=re.I)
-            if m_lbl and not re.search(r"\b(manha|tarde|noite|cristal|aurora|marimba|bossa|radar|classico|amanha)\b", normalize_pt(m_lbl.group(1))):
+            if not days and prev_draft.get("days"):
+                days = prev_draft["days"]
+
+            lbl = prev_draft.get("label") or "Despertador"
+            m_lbl = re.search(r"(?:r[oó]tulo|chamado|motivo|para\s+lembrar\s+de)\s+([a-zA-ZÀ-ÿ0-9\s]{2,35})$", clause, flags=re.I)
+            if m_lbl and not re.search(r"\b(manha|tarde|noite|cristal|aurora|marimba|bossa|radar|classico|amanha|todos\s+os\s+dias|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b", normalize_pt(m_lbl.group(1))):
                 lbl = m_lbl.group(1).strip().capitalize()
 
-            all_actions.append({"type": "create_alarm", "time_str": t_str, "label": lbl, "ringtone": ring, "days": days})
             target_panel = "alarms"
-            gesture_reason = f"Programando despertador {t_str}"
-            days_txt = f" nos dias {', '.join(days)}" if days else ""
-            reply_parts.append(f"{composer.opener('al')}! Já puxei seus despertadores e programei o alarme para {t_str}{days_txt} com o toque {ring}.")
+            if not t_str:
+                expect_followup = True
+                next_pending_intent = "create_alarm"
+                next_pending_alarm = {
+                    "label": lbl,
+                    "ringtone": ring,
+                    "days": days,
+                }
+                gesture_reason = "Aguardando horário do despertador"
+                reply_parts.append("Qual o horário do despertador?")
+            else:
+                clear_pending = True
+                all_actions.append({
+                    "type": "create_alarm",
+                    "time_str": t_str,
+                    "label": lbl,
+                    "ringtone": ring,
+                    "days": days,
+                })
+                gesture_reason = f"Programando despertador {t_str}"
+                reply_parts.append(composer.ack("al"))
 
         elif intent == "list_alarms":
             target_panel = "alarms"
@@ -839,42 +1567,72 @@ def run_local_brain(
         elif intent in ("toggle_alarm", "delete_alarm"):
             target_panel = "alarms"
             alarms = workspace.get("alarms", [])
-            t_req = extract_time_pt(clause, now=now)
-            matched = next((a for a in alarms if t_req and a["time_str"] == t_req), None) or (alarms[0] if alarms else None)
-            if matched:
-                act_type = "delete_alarm" if intent == "delete_alarm" else "toggle_alarm"
-                all_actions.append({"type": act_type, "id": matched["id"]})
-                verb = "apaguei" if act_type == "delete_alarm" else ("desativei" if matched["enabled"] else "ativei")
-                gesture_reason = f"Ajustando despertador {matched['time_str']}"
-                reply_parts.append(f"{composer.opener('tal')}! Já {verb} o despertador das {matched['time_str']}.")
+            if intent == "delete_alarm" and _wants_clear_all(norm) and alarms:
+                for al in alarms:
+                    all_actions.append({"type": "delete_alarm", "id": al["id"]})
+                gesture_reason = "Limpando Despertadores"
+                reply_parts.append(composer.ack("tal"))
             else:
-                reply_parts.append(f"Abri seus despertadores{composer.uname}, mas não encontrei nenhum alarme cadastrado para alterar.")
+                t_req = extract_time_pt(clause, now=now)
+                matched = next((a for a in alarms if t_req and a["time_str"] == t_req), None) or (alarms[0] if alarms else None)
+                if matched:
+                    act_type = "delete_alarm" if intent == "delete_alarm" else "toggle_alarm"
+                    all_actions.append({"type": act_type, "id": matched["id"]})
+                    gesture_reason = f"Ajustando despertador {matched['time_str']}"
+                    reply_parts.append(composer.ack("tal"))
+                else:
+                    reply_parts.append("Não encontrei esse despertador.")
 
         # ---- 2. LEMBRETES ----
         elif intent == "create_reminder":
-            clean_title = re.sub(
-                r"^.*?(?:me\s+lembra\s+de|me\s+lembre\s+de|lembrete\s+para|lembrete\s+de|anota\s+um?\s*lembrete|cadastra\s+lembrete|nao\s+me\s+deixa\s+esquecer\s+de|adiciona\s+tarefa)\s*",
-                "",
-                clause,
-                flags=re.IGNORECASE,
-            ).strip(" .,:;!?")
-            if not clean_title:
-                clean_title = clause.strip()
-            prio = "alta" if any(k in norm for k in ["urgente", "importante", "prioridade alta", "critico"]) else "media"
+            prev_draft = dict(SHORT_TERM_CONTEXT.get(uid, {}).get("pending_reminder") or {})
+            is_followup_rem = bool(prev_draft or SHORT_TERM_CONTEXT.get(uid, {}).get("pending_intent") == "create_reminder")
+
+            extracted_title = extract_reminder_title_pt(clause, is_followup=is_followup_rem)
             due_d = extract_due_date_pt(clause, now=now)
             due_t = extract_time_pt(clause, now=now)
-            due_at = f"{due_d} {due_t}".strip() if (due_d or due_t) else ""
+            extracted_due = f"{due_d} {due_t}".strip() if (due_d or due_t) else ""
+            extracted_prio = extract_reminder_priority_pt(clause)
 
-            all_actions.append({
-                "type": "create_reminder",
-                "title": clean_title[0].upper() + clean_title[1:],
-                "due_at": due_at,
-                "priority": prio,
-            })
+            draft = {
+                "title": extracted_title or prev_draft.get("title") or "",
+                "due_at": extracted_due or prev_draft.get("due_at") or "",
+                "priority": extracted_prio or prev_draft.get("priority") or "",
+            }
+
+            missing_labels: List[str] = []
+            if not draft["title"]:
+                missing_labels.append("o que é o lembrete")
+            if not draft["due_at"]:
+                missing_labels.append("para quando ou qual horário")
+            if not draft["priority"]:
+                missing_labels.append("a prioridade (alta, média ou baixa)")
+
             target_panel = "reminders"
-            gesture_reason = "Anotando novo Lembrete"
-            when_txt = f" para {due_at}" if due_at else ""
-            reply_parts.append(f"{composer.opener('rem')}! Abri seus lembretes e anotei: {clean_title}{when_txt}.")
+            if missing_labels:
+                expect_followup = True
+                next_pending_intent = "create_reminder"
+                next_pending_reminder = draft
+                gesture_reason = "Aguardando dados do lembrete"
+                if len(missing_labels) == 1:
+                    ask = f"Qual {missing_labels[0]}?" if "prioridade" in missing_labels[0] else (
+                        f"Informe {missing_labels[0]}."
+                    )
+                elif len(missing_labels) == 2:
+                    ask = f"Falta informar {missing_labels[0]} e {missing_labels[1]}."
+                else:
+                    ask = "Informe o que é o lembrete, para quando/horário e a prioridade."
+                reply_parts.append(ask)
+            else:
+                clear_pending = True
+                all_actions.append({
+                    "type": "create_reminder",
+                    "title": draft["title"],
+                    "due_at": draft["due_at"],
+                    "priority": draft["priority"],
+                })
+                gesture_reason = "Anotando novo Lembrete"
+                reply_parts.append(composer.ack("rem"))
 
         elif intent == "list_reminders":
             target_panel = "reminders"
@@ -889,52 +1647,47 @@ def run_local_brain(
         elif intent in ("complete_reminder", "delete_reminder"):
             target_panel = "reminders"
             rems = workspace.get("reminders", [])
-            cand = fuzzy_find_entity(clause, [r for r in rems if not r["completed"]] or rems, "title")
-            if cand:
-                act_t = "complete_reminder" if intent == "complete_reminder" else "delete_reminder"
-                all_actions.append({"type": act_t, "id": cand["id"]})
-                verb = "marquei como concluído" if act_t == "complete_reminder" else "removido"
-                gesture_reason = "Atualizando Lembretes"
-                reply_parts.append(f"{composer.opener('crem')}! Lembrete '{cand['title']}' {verb}!")
+            if intent == "delete_reminder" and _wants_clear_all(norm) and rems:
+                for r in rems:
+                    all_actions.append({"type": "delete_reminder", "id": r["id"]})
+                gesture_reason = "Limpando Lembretes"
+                reply_parts.append(composer.ack("crem"))
             else:
-                reply_parts.append(f"Abri seus lembretes{composer.uname}, mas não identifiquei qual deles você quer alterar.")
+                cand = fuzzy_find_entity(clause, [r for r in rems if not r["completed"]] or rems, "title")
+                if cand:
+                    act_t = "complete_reminder" if intent == "complete_reminder" else "delete_reminder"
+                    all_actions.append({"type": act_t, "id": cand["id"]})
+                    gesture_reason = "Atualizando Lembretes"
+                    reply_parts.append(composer.ack("crem"))
+                else:
+                    reply_parts.append("Não encontrei esse lembrete.")
 
         # ---- 3. LISTA DE COMPRAS ----
         elif intent == "add_shopping_item":
-            body = clause.strip(" .!?;:")
-            body = re.sub(
-                r"^.*?(?:adiciona|coloca|inclui|bota|anota|preciso\s+comprar|comprar)\s+",
-                "",
-                body,
-                flags=re.IGNORECASE,
-            )
-            body = re.sub(r"\s+(?:na\s+lista(?:\s+de\s+compras)?|nas\s+compras|no\s+mercado|tambem)\s*$", "", body, flags=re.IGNORECASE)
-            parts = [p.strip(" .!?") for p in re.split(r",|\s+e\s+", body) if len(p.strip(" .!?")) > 1]
-
+            parsed_items = extract_shopping_items_pt(clause)
+            known_products = workspace.get("known_products", [])
             added_names = []
-            for raw_item in parts:
-                qty = "1 un"
-                iname = raw_item
-                m_q = re.match(r"^(\d+(?:[.,]\d+)?)\s*(kg|quilos?|g|gramas?|l|litros?|un|unidades?|pacotes?|caixas?)?\s+(?:de\s+)?(.+)$", raw_item, flags=re.I)
-                if m_q:
-                    qty = f"{m_q.group(1)} {m_q.group(2) or 'un'}".strip()
-                    iname = m_q.group(3).strip()
-                cat = infer_shopping_category(iname)
-                clean_name = iname[0].upper() + iname[1:]
+            for clean_name, qty in parsed_items:
+                matched_kp = match_known_product(clean_name, known_products)
+                final_name = matched_kp["name"] if matched_kp else clean_name
+                cat = matched_kp["category"] if matched_kp else infer_shopping_category(final_name)
                 all_actions.append({
                     "type": "add_shopping_item",
-                    "item_name": clean_name,
+                    "item_name": final_name,
                     "quantity": qty,
                     "category": cat,
                 })
-                added_names.append(clean_name)
+                added_names.append(final_name)
 
             target_panel = "shopping"
             gesture_reason = "Atualizando Lista de Compras"
             if added_names:
-                reply_parts.append(f"{composer.opener('shp')}! Já puxei sua lista de compras e adicionei {', '.join(added_names)}.")
+                reply_parts.append(composer.ack("shp"))
             else:
-                reply_parts.append(f"Abri sua lista de compras{composer.uname}. Qual item você quer adicionar?")
+                # Incomplete command ("adiciona na minha lista de compras") -> ask & keep listening!
+                expect_followup = True
+                next_pending_intent = "add_shopping_item"
+                reply_parts.append("Quais itens?")
 
         elif intent == "list_shopping":
             target_panel = "shopping"
@@ -949,48 +1702,138 @@ def run_local_brain(
         elif intent in ("check_shopping_item", "delete_shopping_item"):
             target_panel = "shopping"
             shp = workspace.get("shopping", [])
-            cand = fuzzy_find_entity(clause, shp, "item_name")
-            if cand:
-                act_t = "check_shopping_item" if intent == "check_shopping_item" else "delete_shopping_item"
-                all_actions.append({"type": act_t, "id": cand["id"]})
-                gesture_reason = "Marcando item na Lista"
-                verb = "marquei como comprado" if act_t == "check_shopping_item" else "tirei da lista"
-                reply_parts.append(f"{composer.opener('cshp')}! Já {verb} o item {cand['item_name']}.")
+            act_t = "check_shopping_item" if intent == "check_shopping_item" else "delete_shopping_item"
+            if act_t == "delete_shopping_item" and _wants_clear_all(norm) and shp:
+                for it in shp:
+                    all_actions.append({"type": "delete_shopping_item", "id": it["id"]})
+                gesture_reason = "Limpando Lista de Compras"
+                reply_parts.append(composer.ack("cshp"))
             else:
-                reply_parts.append(f"Abri sua lista de compras{composer.uname}, mas não achei esse item por lá.")
+                # Support deleting/checking multiple items in one phrase (e.g. "tira queijo e açúcar da lista")
+                sub_queries = [q.strip() for q in re.split(r",|\s+\be\b\s+", clause, flags=re.IGNORECASE) if q.strip()]
+                matched_ids = set()
+                for sq in sub_queries:
+                    cand = fuzzy_find_entity(sq, shp, "item_name")
+                    if cand and cand["id"] not in matched_ids:
+                        matched_ids.add(cand["id"])
+                        all_actions.append({"type": act_t, "id": cand["id"]})
+                if not matched_ids:
+                    cand = fuzzy_find_entity(clause, shp, "item_name")
+                    if cand:
+                        matched_ids.add(cand["id"])
+                        all_actions.append({"type": act_t, "id": cand["id"]})
+                if matched_ids:
+                    gesture_reason = "Atualizando Lista de Compras"
+                    reply_parts.append(composer.ack("cshp"))
+                else:
+                    reply_parts.append("Não achei esse item na lista.")
+
+        # ---- 3B. DESPENSA (PANTRY) ----
+        elif intent in ("pantry_consume", "pantry_set"):
+            is_acabou = any(k in norm for k in ("acabou ", "acabaram ", "zerou "))
+            parsed_pantry = extract_pantry_updates_pt(
+                clause,
+                workspace.get("known_products", []),
+                workspace.get("pantry", []),
+            )
+            target_panel = "pantry"
+            if parsed_pantry:
+                for p_it in parsed_pantry:
+                    act_type = "pantry_set" if (intent == "pantry_set" or is_acabou) else "pantry_consume"
+                    qty_val = 0.0 if is_acabou else p_it["quantity"]
+                    all_actions.append({
+                        "type": act_type,
+                        "item_name": p_it["item_name"],
+                        "quantity": qty_val,
+                        "unit": p_it["unit"],
+                        "category": p_it["category"],
+                    })
+                gesture_reason = "Atualizando Despensa"
+                reply_parts.append(composer.ack("pan"))
+            else:
+                reply_parts.append("Qual item da despensa?")
+
+        elif intent == "list_pantry":
+            target_panel = "pantry"
+            gesture_reason = "Abrindo Despensa"
+            pantry = workspace.get("pantry", [])
+            low = [p for p in pantry if float(p.get("quantity", 0)) <= float(p.get("min_quantity", 1))]
+            if not pantry:
+                reply_parts.append("Sua despensa ainda está vazia.")
+            elif low:
+                names = ", ".join(p["item_name"] for p in low[:4])
+                reply_parts.append(f"Na despensa há {len(pantry)} itens. Acabando ou zerados: {names}.")
+            else:
+                reply_parts.append(f"Sua despensa tem {len(pantry)} itens e todos estão em dia.")
+
+        elif intent == "delete_pantry_item":
+            target_panel = "pantry"
+            pantry = workspace.get("pantry", [])
+            if _wants_clear_all(norm) and pantry:
+                for p in pantry:
+                    all_actions.append({"type": "delete_pantry_item", "id": p["id"]})
+                gesture_reason = "Limpando Despensa"
+                reply_parts.append(composer.ack("dpan"))
+            else:
+                cand = fuzzy_find_entity(clause, pantry, "item_name")
+                if cand:
+                    all_actions.append({"type": "delete_pantry_item", "id": cand["id"]})
+                    gesture_reason = f"Removendo {cand['item_name']} da Despensa"
+                    reply_parts.append(composer.ack("dpan"))
+                else:
+                    reply_parts.append("Não achei esse item na despensa.")
 
         # ---- 4. LISTA DE CONTAS ----
         elif intent == "add_bill":
-            val = extract_currency_amount_pt(clause) or 0.0
-            due = extract_due_date_pt(clause, now=now)
-            b_title = "Conta Cadastrada"
-            known_bills = [
-                ("energia", "Energia Elétrica"), ("luz", "Conta de Luz"), ("agua", "Conta de Água"),
-                ("internet", "Internet / Fibra"), ("aluguel", "Aluguel"), ("condominio", "Condomínio"),
-                ("cartao", "Fatura do Cartão"), ("telefone", "Telefone / Celular"), ("celular", "Celular"),
-                ("gas", "Conta de Gás"), ("escola", "Mensalidade Escolar"), ("faculdade", "Faculdade"),
-                ("imposto", "Imposto / Taxa"),
-            ]
-            for kw, nice_lbl in known_bills:
-                if kw in norm:
-                    b_title = nice_lbl
-                    break
-            if b_title == "Conta Cadastrada":
-                m_bt = re.search(r"(?:conta|boleto|fatura)\s+(?:de|da|do)\s+([a-zA-ZÀ-ÿ]+)", clause, flags=re.I)
-                if m_bt:
-                    b_title = f"Conta de {m_bt.group(1).capitalize()}"
+            prev_draft = dict(SHORT_TERM_CONTEXT.get(uid, {}).get("pending_bill") or {})
+            is_followup_bill = bool(prev_draft or SHORT_TERM_CONTEXT.get(uid, {}).get("pending_intent") == "add_bill")
 
-            all_actions.append({
-                "type": "add_bill",
-                "title": b_title,
-                "amount": val,
-                "due_date": due,
-                "category": "Cartão" if "cartao" in norm else "Contas Fixas",
-            })
+            extracted_title = extract_bill_title_pt(clause, is_followup=is_followup_bill)
+            extracted_val = extract_currency_amount_pt(clause)
+            extracted_due = extract_due_date_pt(clause, now=now)
+            extracted_rec = extract_bill_recurrence_pt(clause)
+
+            draft = {
+                "title": extracted_title or prev_draft.get("title") or "",
+                "amount": extracted_val if (extracted_val is not None and extracted_val > 0) else prev_draft.get("amount"),
+                "due_date": extracted_due or prev_draft.get("due_date") or "",
+                "recurrence": extracted_rec or prev_draft.get("recurrence") or "",
+                "category": "Cartão" if "cartao" in norm else (prev_draft.get("category") or "Contas Fixas"),
+            }
+
+            missing_labels: List[str] = []
+            if not draft["title"]:
+                missing_labels.append("nome")
+            if not draft["amount"] or float(draft["amount"]) <= 0:
+                missing_labels.append("valor")
+            if not draft["due_date"]:
+                missing_labels.append("data de vencimento")
+
             target_panel = "bills"
-            gesture_reason = f"Lançando {b_title}"
-            due_txt = f" com vencimento em {due}" if due else ""
-            reply_parts.append(f"{composer.opener('bil')}! Abri suas contas e lancei {b_title} no valor de {val:.2f} reais{due_txt}.")
+            if missing_labels:
+                expect_followup = True
+                next_pending_intent = "add_bill"
+                next_pending_bill = draft
+                gesture_reason = "Aguardando dados da conta"
+                if len(missing_labels) == 1:
+                    ask = f"Qual { 'a ' if missing_labels[0].startswith('data') else 'o ' }{missing_labels[0]} da conta?"
+                elif len(missing_labels) == 2:
+                    ask = f"Falta informar {missing_labels[0]} e {missing_labels[1]}."
+                else:
+                    ask = "Informe nome, valor e data de vencimento da conta."
+                reply_parts.append(ask)
+            else:
+                clear_pending = True
+                all_actions.append({
+                    "type": "add_bill",
+                    "title": draft["title"],
+                    "amount": float(draft["amount"]),
+                    "due_date": draft["due_date"],
+                    "category": draft["category"],
+                    "recurrence": draft["recurrence"],
+                })
+                gesture_reason = f"Lançando {draft['title']}"
+                reply_parts.append(composer.ack("bil"))
 
         elif intent == "list_bills":
             target_panel = "bills"
@@ -999,23 +1842,33 @@ def run_local_brain(
             unpaid = [b for b in bills if not b["paid"]]
             tot = sum(float(b["amount"]) for b in unpaid)
             if unpaid:
-                names = ", ".join(f"{b['title']} ({b['amount']:.0f} reais)" for b in unpaid[:3])
-                reply_parts.append(f"{composer.opener('lbil')}! Você tem {len(unpaid)} conta(s) em aberto somando {tot:.2f} reais: {names}.")
+                names = ", ".join(f"{b['title']} ({format_brl_spoken(float(b['amount']))})" for b in unpaid[:3])
+                reply_parts.append(f"{composer.opener('lbil')}! Você tem {len(unpaid)} conta(s) em aberto somando {format_brl_spoken(tot)}: {names}.")
             else:
                 reply_parts.append(f"{composer.opener('lbil0')}! Notícia boa: você não tem nenhuma conta pendente no momento!")
 
         elif intent in ("pay_bill", "delete_bill"):
             target_panel = "bills"
             bills = workspace.get("bills", [])
-            cand = fuzzy_find_entity(clause, bills, "title")
-            if cand:
-                act_t = "pay_bill" if intent == "pay_bill" else "delete_bill"
-                all_actions.append({"type": act_t, "id": cand["id"]})
-                gesture_reason = f"Atualizando {cand['title']}"
-                verb = "marcada como paga" if act_t == "pay_bill" else "excluída"
-                reply_parts.append(f"{composer.opener('pbil')}! {cand['title']} foi {verb} com sucesso.")
+            if intent == "delete_bill" and _wants_clear_all(norm) and bills:
+                for b in bills:
+                    all_actions.append({"type": "delete_bill", "id": b["id"]})
+                gesture_reason = "Limpando Contas"
+                reply_parts.append(composer.ack("pbil"))
             else:
-                reply_parts.append(f"Abri o painel de contas{composer.uname}, mas não encontrei essa conta específica.")
+                unpaid = [b for b in bills if not b["paid"]]
+                search_pool = unpaid if (intent == "pay_bill" and unpaid) else bills
+                cand = fuzzy_find_entity(clause, search_pool, "title")
+                if not cand and intent == "pay_bill" and unpaid:
+                    # Fallback to all bills if user mentions an already-paid bill
+                    cand = fuzzy_find_entity(clause, bills, "title")
+                if cand:
+                    act_t = "pay_bill" if intent == "pay_bill" else "delete_bill"
+                    all_actions.append({"type": act_t, "id": cand["id"]})
+                    gesture_reason = f"Atualizando {cand['title']}"
+                    reply_parts.append(composer.ack("pbil"))
+                else:
+                    reply_parts.append("Não encontrei essa conta.")
 
         # ---- 5. MEMÓRIA PERSISTENTE (ENSINAR & CONSULTAR) ----
         elif intent == "teach_memory":
@@ -1029,7 +1882,25 @@ def run_local_brain(
             implicit_mem = None  # already saved
             target_panel = "memories"
             gesture_reason = "Guardando na Memória Persistente"
-            reply_parts.append(f"{composer.opener('mem')}! Guardei isso com carinho na sua memória exclusiva: '{mem_pair[0]}'. Pode deixar que não esqueço!")
+            reply_parts.append(composer.ack("mem"))
+
+        elif intent == "delete_memory":
+            implicit_mem = None
+            target_panel = "memories"
+            mems = workspace.get("memories", [])
+            if _wants_clear_all(norm) and mems:
+                for m in mems:
+                    all_actions.append({"type": "delete_memory", "id": m["id"]})
+                gesture_reason = "Limpando Memórias"
+                reply_parts.append(composer.ack("dmem"))
+            else:
+                cand = fuzzy_find_entity(clause, mems, "fact")
+                if cand:
+                    all_actions.append({"type": "delete_memory", "id": cand["id"]})
+                    gesture_reason = "Removendo da Memória"
+                    reply_parts.append(composer.ack("dmem"))
+                else:
+                    reply_parts.append("Não encontrei essa memória.")
 
         elif intent == "query_memory":
             target_panel = "memories"
@@ -1059,7 +1930,7 @@ def run_local_brain(
             unpaid_tot = sum(float(b["amount"]) for b in workspace.get("bills", []) if not b["paid"])
             reply_parts.append(
                 f"{composer.opener('brf')}! Aqui está seu panorama: você tem {al_cnt} despertador ativo, "
-                f"{rem_cnt} lembretes pendentes, {shp_cnt} itens na lista de compras e {unpaid_tot:.2f} reais em contas a pagar."
+                f"{rem_cnt} lembretes pendentes, {shp_cnt} itens na lista de compras e {format_brl_spoken(unpaid_tot)} em contas a pagar."
             )
 
         elif intent == "who_am_i":
@@ -1082,12 +1953,17 @@ def run_local_brain(
         elif intent == "navigate_voice_lab":
             target_panel = "voice_lab"
             gesture_reason = "Abrindo Sintonia Vocal"
-            reply_parts.append(f"{composer.opener('vlab')}! Abri o Laboratório de Sintonia Vocal para calibrar ou testar sua voz.")
+            reply_parts.append(composer.ack("vlab"))
 
         elif intent == "navigate_settings":
             target_panel = "settings"
             gesture_reason = "Abrindo Configurações"
-            reply_parts.append(f"{composer.opener('cfg')}! Trouxe as configurações para você ajustar meu nome, idade, sotaque ou rigor biométrico.")
+            reply_parts.append(composer.ack("cfg"))
+
+        elif intent == "navigate_logs":
+            target_panel = "logs"
+            gesture_reason = "Abrindo Logs do Sistema"
+            reply_parts.append(composer.ack("logs"))
 
         elif intent == "time_date":
             weekdays_pt = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"]
@@ -1110,6 +1986,10 @@ def run_local_brain(
                 f"Eu sou {composer.name}, {role_word} local na intranet! Tenho {composer.age} anos, sotaque {composer.accent.lower()} "
                 f"e rodo cem por cento localmente sem gastar créditos, identificando cada pessoa pela voz."
             )
+
+        elif intent == "cancel_pending":
+            clear_pending = True
+            reply_parts.append("OK, cancelado.")
 
         elif intent == "greeting":
             target_panel = "overview"
@@ -1137,8 +2017,21 @@ def run_local_brain(
             "importance": 4,
         })
 
-    if target_panel:
-        SHORT_TERM_CONTEXT[uid] = {"last_panel": target_panel, "updated_at": now.isoformat()}
+    if target_panel or next_pending_intent or clear_pending:
+        ctx_entry: Dict[str, Any] = {
+            "last_panel": target_panel or SHORT_TERM_CONTEXT.get(uid, {}).get("last_panel"),
+            "updated_at": now.isoformat(),
+        }
+        if next_pending_intent and not clear_pending:
+            ctx_entry["pending_intent"] = next_pending_intent
+            ctx_entry["pending_until"] = (now + timedelta(seconds=90)).isoformat()
+            if next_pending_bill is not None:
+                ctx_entry["pending_bill"] = next_pending_bill
+            if next_pending_reminder is not None:
+                ctx_entry["pending_reminder"] = next_pending_reminder
+            if next_pending_alarm is not None:
+                ctx_entry["pending_alarm"] = next_pending_alarm
+        SHORT_TERM_CONTEXT[uid] = ctx_entry
 
     return {
         "user_transcript": text,
@@ -1146,4 +2039,5 @@ def run_local_brain(
         "target_panel": target_panel,
         "panel_gesture_reason": gesture_reason,
         "actions": all_actions,
+        "expect_followup": expect_followup,
     }

@@ -12,8 +12,9 @@ if not exist "..\frontend\dist\index.html" (
     call npm.cmd run build
     popd
 )
-echo [Servidor] Iniciando na porta 8000 (acessivel em toda a intranet)...
-echo            Local:    http://localhost:8000
+echo [Servidor] Iniciando HTTP (8000) e HTTPS (8443) na intranet...
+echo            PC Local:        http://localhost:8000
+echo            Celular (HTTPS): https://SEU_IP_LOCAL:8443
 echo.
-".venv\Scripts\python.exe" -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+".venv\Scripts\python.exe" run_intranet.py
 pause

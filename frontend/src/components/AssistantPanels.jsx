@@ -17,9 +17,18 @@ import {
   ArrowUpRight,
   CircleDollarSign,
   CalendarClock,
+  Maximize2,
+  Minimize2,
+  QrCode,
+  History,
+  X,
+  Package,
+  Minus,
+  AlertTriangle,
 } from 'lucide-react';
 import { api } from '../utils/api';
 import { RINGTONES, playRingtone, speakAssistantReply } from '../utils/audioEngine';
+import NfceImportModal from './NfceImportModal';
 
 const WEEKDAYS = [
   { id: 'seg', label: 'Seg' },
@@ -90,19 +99,19 @@ export function OverviewPanel({ workspace, assistantName, onNavigate }) {
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="rounded-3xl border border-slate-800 bg-gradient-to-br from-slate-900/95 via-slate-900/80 to-teal-950/30 p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="space-y-4 sm:space-y-6">
+      <div className="rounded-2xl sm:rounded-3xl border border-slate-800 bg-gradient-to-br from-slate-900/95 via-slate-900/80 to-teal-950/30 p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-teal-400">
-            Espaço Pessoal Isolado por Voz
+          <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-teal-400">
+            Casa Conectada • Registro por Voz
           </span>
-          <h2 className="text-2xl font-extrabold text-white mt-0.5">
-            Painel de {user.name}
+          <h2 className="text-xl sm:text-2xl font-extrabold text-white mt-0.5">
+            Painel da Casa ({user.name})
           </h2>
-          <p className="text-sm text-slate-400 mt-1">
+          <p className="text-xs sm:text-sm text-slate-400 mt-1">
             {user.is_common
-              ? `Você está no espaço compartilhado de Usuário Comum. Faça sua sintonia vocal quando quiser um espaço exclusivo!`
-              : `A ${assistantName} reconhece sua voz automaticamente e mantém estes dados separados para você.`}
+              ? `Todos os dados são compartilhados na casa. Calibre sua voz quando quiser registrar automaticamente seus movimentos!`
+              : `Todos os dados são da casa, e a ${assistantName} reconhece sua voz para registrar quem fez cada movimentação.`}
           </p>
         </div>
 
@@ -111,7 +120,7 @@ export function OverviewPanel({ workspace, assistantName, onNavigate }) {
             <button
               type="button"
               onClick={() => onNavigate('voice_lab', true)}
-              className="rounded-xl bg-teal-500/20 border border-teal-400/40 hover:bg-teal-500/30 px-4 py-2.5 text-xs font-bold text-teal-200 transition cursor-pointer"
+              className="flex-1 sm:flex-initial rounded-xl bg-teal-500/20 border border-teal-400/40 hover:bg-teal-500/30 px-3.5 sm:px-4 py-2.5 text-xs font-bold text-teal-200 transition cursor-pointer"
             >
               Calibrar Minha Voz
             </button>
@@ -119,15 +128,15 @@ export function OverviewPanel({ workspace, assistantName, onNavigate }) {
           <button
             type="button"
             onClick={() => onNavigate('memories', true)}
-            className="rounded-xl bg-violet-500/15 border border-violet-400/30 hover:bg-violet-500/25 px-4 py-2.5 text-xs font-bold text-violet-200 transition cursor-pointer"
+            className="flex-1 sm:flex-initial rounded-xl bg-violet-500/15 border border-violet-400/30 hover:bg-violet-500/25 px-3.5 sm:px-4 py-2.5 text-xs font-bold text-violet-200 transition cursor-pointer"
           >
-            Memória Persistente ({memories.length})
+            Memória ({memories.length})
           </button>
         </div>
       </div>
 
-      {/* KPI Summary Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      {/* KPI Summary Grid (2x2 on phones, 4 cols on xl) */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         {cards.map((c) => {
           const Icon = c.icon;
           return (
@@ -135,17 +144,17 @@ export function OverviewPanel({ workspace, assistantName, onNavigate }) {
               type="button"
               key={c.id}
               onClick={() => onNavigate(c.id, true)}
-              className={`text-left rounded-2xl border bg-gradient-to-br ${c.accent} p-5 transition hover:scale-[1.015] hover:shadow-lg cursor-pointer group`}
+              className={`text-left rounded-2xl border bg-gradient-to-br ${c.accent} p-3.5 sm:p-5 transition hover:scale-[1.015] hover:shadow-lg cursor-pointer group min-w-0`}
             >
-              <div className="flex items-center justify-between mb-3">
-                <div className="p-2.5 rounded-xl bg-slate-950/60">
-                  <Icon className="w-5 h-5" />
+              <div className="flex items-center justify-between mb-2 sm:mb-3">
+                <div className="p-2 sm:p-2.5 rounded-xl bg-slate-950/60">
+                  <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
-                <ArrowUpRight className="w-4 h-4 opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition" />
+                <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition" />
               </div>
-              <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">{c.title}</div>
-              <div className="text-2xl font-extrabold text-white mt-1 truncate">{c.value}</div>
-              <div className="text-xs text-slate-300/80 mt-1 truncate">{c.sub}</div>
+              <div className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-300 truncate">{c.title}</div>
+              <div className="text-lg sm:text-2xl font-extrabold text-white mt-0.5 sm:mt-1 truncate">{c.value}</div>
+              <div className="text-[11px] sm:text-xs text-slate-300/80 mt-0.5 sm:mt-1 truncate">{c.sub}</div>
             </button>
           );
         })}
@@ -238,7 +247,7 @@ export function AlarmsPanel({ userId, alarms, highlightedSet, onRefresh }) {
   const [timeStr, setTimeStr] = useState('07:30');
   const [label, setLabel] = useState('');
   const [ringtone, setRingtone] = useState('aurora');
-  const [days, setDays] = useState(['seg', 'ter', 'qua', 'qui', 'sex']);
+  const [days, setDays] = useState([]);
 
   const toggleDay = (d) => {
     setDays((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]));
@@ -257,8 +266,8 @@ export function AlarmsPanel({ userId, alarms, highlightedSet, onRefresh }) {
   };
 
   return (
-    <div className="space-y-6">
-      <form onSubmit={handleAdd} className="rounded-3xl border border-slate-800 bg-slate-900/80 p-6 space-y-4">
+    <div className="space-y-4 sm:space-y-6">
+      <form onSubmit={handleAdd} className="rounded-2xl sm:rounded-3xl border border-slate-800 bg-slate-900/80 p-4 sm:p-6 space-y-4">
         <div className="flex items-center gap-2 text-base font-bold text-white">
           <AlarmClock className="w-5 h-5 text-amber-400" />
           Novo Despertador & Toque Personalizado
@@ -277,13 +286,13 @@ export function AlarmsPanel({ userId, alarms, highlightedSet, onRefresh }) {
           </div>
 
           <div className="md:col-span-4">
-            <label className="block text-xs text-slate-400 mb-1">Rótulo / Motivo</label>
+            <label className="block text-xs text-slate-400 mb-1">Rótulo / Motivo (opcional)</label>
             <input
               type="text"
               value={label}
               onChange={(e) => setLabel(e.target.value)}
               placeholder="Ex: Reunião diária / Tomar remédio"
-              className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-3 text-sm text-white focus:outline-none focus:border-amber-400"
+              className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-3 text-base sm:text-sm text-white focus:outline-none focus:border-amber-400"
             />
           </div>
 
@@ -315,7 +324,18 @@ export function AlarmsPanel({ userId, alarms, highlightedSet, onRefresh }) {
 
         <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-xs text-slate-400 mr-1">Repetir:</span>
+            <span className="text-xs text-slate-400 mr-1">Frequência (opcional):</span>
+            <button
+              type="button"
+              onClick={() => setDays([])}
+              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                days.length === 0
+                  ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                  : 'bg-slate-950 border-slate-800 text-slate-400'
+              }`}
+            >
+              Próxima ocorrência
+            </button>
             {WEEKDAYS.map((d) => (
               <button
                 type="button"
@@ -334,7 +354,7 @@ export function AlarmsPanel({ userId, alarms, highlightedSet, onRefresh }) {
 
           <button
             type="submit"
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 cursor-pointer"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             Cadastrar Despertador
@@ -375,8 +395,13 @@ export function AlarmsPanel({ userId, alarms, highlightedSet, onRefresh }) {
                       {rtObj.name}
                     </button>
                     <span className="text-[11px] text-slate-400">
-                      {al.days?.length > 0 ? al.days.join(', ').toUpperCase() : 'Uma vez / Todos os dias'}
+                      {al.days?.length > 0 ? al.days.join(', ').toUpperCase() : 'Próxima ocorrência'}
                     </span>
+                    {al.created_by_name && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
+                        por {al.created_by_name}
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -422,24 +447,25 @@ export function AlarmsPanel({ userId, alarms, highlightedSet, onRefresh }) {
 export function RemindersPanel({ userId, reminders, highlightedSet, onRefresh }) {
   const [title, setTitle] = useState('');
   const [dueAt, setDueAt] = useState('');
-  const [priority, setPriority] = useState('media');
+  const [priority, setPriority] = useState('');
 
   const handleAdd = async (e) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || !dueAt.trim() || !priority) return;
     await api.createEntity(userId, 'reminders', {
       title: title.trim(),
-      due_at: dueAt,
+      due_at: dueAt.trim(),
       priority,
     });
     setTitle('');
     setDueAt('');
+    setPriority('');
     onRefresh();
   };
 
   return (
     <div className="space-y-6">
-      <form onSubmit={handleAdd} className="rounded-3xl border border-slate-800 bg-slate-900/80 p-6">
+      <form onSubmit={handleAdd} className="rounded-2xl sm:rounded-3xl border border-slate-800 bg-slate-900/80 p-4 sm:p-6">
         <div className="flex items-center gap-2 text-base font-bold text-white mb-4">
           <BellRing className="w-5 h-5 text-sky-400" />
           Cadastrar Novo Lembrete
@@ -451,20 +477,23 @@ export function RemindersPanel({ userId, reminders, highlightedSet, onRefresh })
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="O que você precisa lembrar?"
-            className="md:col-span-6 rounded-xl bg-slate-950 border border-slate-700 px-4 py-3 text-sm text-white focus:outline-none focus:border-sky-400"
+            className="md:col-span-5 rounded-xl bg-slate-950 border border-slate-700 px-4 py-3 text-base sm:text-sm text-white focus:outline-none focus:border-sky-400"
           />
           <input
             type="text"
+            required
             value={dueAt}
             onChange={(e) => setDueAt(e.target.value)}
-            placeholder="Data/Hora (ex: Hoje 16:00)"
-            className="md:col-span-3 rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-3 text-sm text-white focus:outline-none focus:border-sky-400"
+            placeholder="Quando/Horário (ex: Hoje 16:00)"
+            className="md:col-span-3 rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-3 text-base sm:text-sm text-white focus:outline-none focus:border-sky-400"
           />
           <select
+            required
             value={priority}
             onChange={(e) => setPriority(e.target.value)}
-            className="md:col-span-1 rounded-xl bg-slate-950 border border-slate-700 px-2 py-3 text-sm text-white focus:outline-none focus:border-sky-400"
+            className="md:col-span-2 rounded-xl bg-slate-950 border border-slate-700 px-3 md:px-2 py-3 text-base sm:text-sm text-white focus:outline-none focus:border-sky-400"
           >
+            <option value="" disabled>Prioridade...</option>
             <option value="baixa">Baixa</option>
             <option value="media">Média</option>
             <option value="alta">Alta</option>
@@ -516,7 +545,12 @@ export function RemindersPanel({ userId, reminders, highlightedSet, onRefresh })
                     <div className={`text-sm font-semibold ${r.completed ? 'line-through text-slate-400' : 'text-white'}`}>
                       {r.title}
                     </div>
-                    {r.due_at && <div className="text-xs text-sky-300/80 mt-0.5">{r.due_at}</div>}
+                    <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                      {r.due_at && <span className="text-xs text-sky-300/80">{r.due_at}</span>}
+                      {r.created_by_name && (
+                        <span className="text-[10px] text-slate-400">• por {r.created_by_name}</span>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -554,10 +588,12 @@ export function RemindersPanel({ userId, reminders, highlightedSet, onRefresh })
 
 // ==================== 4. LISTA DE COMPRAS (SHOPPING) ====================
 
-export function ShoppingPanel({ userId, shopping, highlightedSet, onRefresh }) {
+export function ShoppingPanel({ userId, shopping, knownProducts = [], highlightedSet, onRefresh }) {
   const [itemName, setItemName] = useState('');
   const [quantity, setQuantity] = useState('1 un');
   const [category, setCategory] = useState('Mercado');
+  const [showNfceModal, setShowNfceModal] = useState(false);
+  const [nfceBanner, setNfceBanner] = useState('');
 
   const handleAdd = async (e) => {
     e.preventDefault();
@@ -572,23 +608,70 @@ export function ShoppingPanel({ userId, shopping, highlightedSet, onRefresh }) {
     onRefresh();
   };
 
+  const handleQuickAddKnown = async (kp) => {
+    await api.createEntity(userId, 'shopping', {
+      item_name: kp.name,
+      quantity: kp.default_quantity || '1 un',
+      category: kp.category || 'Mercado',
+    });
+    onRefresh();
+  };
+
+  const handleNameChange = (val) => {
+    setItemName(val);
+    const exact = knownProducts.find((k) => k.name.toLowerCase() === val.trim().toLowerCase());
+    if (exact) {
+      setQuantity(exact.default_quantity || '1 un');
+      setCategory(exact.category || 'Mercado');
+    }
+  };
+
   const checkedCount = shopping.filter((s) => s.checked).length;
   const pct = shopping.length > 0 ? Math.round((checkedCount / shopping.length) * 100) : 0;
 
   return (
-    <div className="space-y-6">
-      <form onSubmit={handleAdd} className="rounded-3xl border border-slate-800 bg-slate-900/80 p-6 space-y-4">
+    <div className="space-y-4 sm:space-y-6">
+      {showNfceModal && (
+        <NfceImportModal
+          userId={userId}
+          shoppingItems={shopping}
+          onClose={() => setShowNfceModal(false)}
+          onApplied={(res) => {
+            setNfceBanner(
+              `NFC-e aplicada: ${res.checked_count} item(ns) baixado(s) da lista e ${res.catalog_count} produto(s) salvo(s) no catálogo.`
+            );
+            setTimeout(() => setNfceBanner(''), 6000);
+            onRefresh();
+          }}
+        />
+      )}
+
+      <form onSubmit={handleAdd} className="rounded-2xl sm:rounded-3xl border border-slate-800 bg-slate-900/80 p-4 sm:p-6 space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2 text-base font-bold text-white">
             <ShoppingCart className="w-5 h-5 text-emerald-400" />
             Lista de Compras
+            {shopping.length > 0 && (
+              <span className="text-xs font-semibold text-emerald-300 ml-1">
+                ({checkedCount}/{shopping.length} • {pct}%)
+              </span>
+            )}
           </div>
-          {shopping.length > 0 && (
-            <span className="text-xs font-semibold text-emerald-300">
-              {checkedCount} de {shopping.length} comprados ({pct}%)
-            </span>
-          )}
+          <button
+            type="button"
+            onClick={() => setShowNfceModal(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 hover:bg-emerald-500/25 px-3 py-2 text-xs font-bold text-emerald-200 transition cursor-pointer"
+          >
+            <QrCode className="w-4 h-4 text-emerald-300" />
+            Importar NFC-e (QR Code)
+          </button>
         </div>
+
+        {nfceBanner && (
+          <div className="rounded-xl bg-emerald-500/15 border border-emerald-400/40 px-3.5 py-2.5 text-xs font-semibold text-emerald-200">
+            ✓ {nfceBanner}
+          </div>
+        )}
 
         {shopping.length > 0 && (
           <div className="w-full h-2 rounded-full bg-slate-950 overflow-hidden">
@@ -603,22 +686,28 @@ export function ShoppingPanel({ userId, shopping, highlightedSet, onRefresh }) {
           <input
             type="text"
             required
+            list="known-products-datalist"
             value={itemName}
-            onChange={(e) => setItemName(e.target.value)}
+            onChange={(e) => handleNameChange(e.target.value)}
             placeholder="Ex: Café especial, Leite, Pão de queijo..."
-            className="md:col-span-5 rounded-xl bg-slate-950 border border-slate-700 px-4 py-3 text-sm text-white focus:outline-none focus:border-emerald-400"
+            className="md:col-span-5 rounded-xl bg-slate-950 border border-slate-700 px-4 py-3 text-base sm:text-sm text-white focus:outline-none focus:border-emerald-400"
           />
+          <datalist id="known-products-datalist">
+            {knownProducts.map((kp) => (
+              <option key={kp.id} value={kp.name} />
+            ))}
+          </datalist>
           <input
             type="text"
             value={quantity}
             onChange={(e) => setQuantity(e.target.value)}
             placeholder="Qtd (ex: 2 kg)"
-            className="md:col-span-2 rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-3 text-sm text-white focus:outline-none focus:border-emerald-400"
+            className="md:col-span-2 rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-3 text-base sm:text-sm text-white focus:outline-none focus:border-emerald-400"
           />
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            className="md:col-span-3 rounded-xl bg-slate-950 border border-slate-700 px-3 py-3 text-sm text-white focus:outline-none focus:border-emerald-400"
+            className="md:col-span-3 rounded-xl bg-slate-950 border border-slate-700 px-3 py-3 text-base sm:text-sm text-white focus:outline-none focus:border-emerald-400"
           >
             <option value="Mercado">Mercado</option>
             <option value="Hortifruti">Hortifruti</option>
@@ -635,6 +724,47 @@ export function ShoppingPanel({ userId, shopping, highlightedSet, onRefresh }) {
             Adicionar
           </button>
         </div>
+
+        {/* Quick-pick from previously purchased products */}
+        {knownProducts.length > 0 && (
+          <div className="pt-1 space-y-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <History className="w-3.5 h-3.5 text-emerald-400" />
+              Já comprados (toque para adicionar sem erro)
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {knownProducts.slice(0, 14).map((kp) => (
+                <div
+                  key={kp.id}
+                  className="inline-flex items-center gap-1 rounded-xl bg-slate-950 border border-slate-800 hover:border-emerald-500/40 pl-2.5 pr-1.5 py-1 text-xs text-slate-200 transition"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleQuickAddKnown(kp)}
+                    className="inline-flex items-center gap-1.5 hover:text-emerald-300 cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3 text-emerald-400" />
+                    <span className="font-semibold">{kp.name}</span>
+                    {kp.purchase_count > 1 && (
+                      <span className="text-[10px] text-slate-500">×{kp.purchase_count}</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    title="Remover do catálogo"
+                    onClick={async () => {
+                      await api.deleteKnownProduct(userId, kp.id);
+                      onRefresh();
+                    }}
+                    className="p-0.5 text-slate-600 hover:text-rose-400 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </form>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -676,6 +806,11 @@ export function ShoppingPanel({ userId, shopping, highlightedSet, onRefresh }) {
                     </div>
                     <div className="text-xs text-slate-400">
                       {item.quantity} • <span className="text-emerald-300/80">{item.category}</span>
+                      {(item.updated_by_name || item.created_by_name) && (
+                        <span className="text-slate-500">
+                          {' '}• {item.checked ? `comprado por ${item.updated_by_name || item.created_by_name}` : `por ${item.created_by_name}`}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -699,6 +834,254 @@ export function ShoppingPanel({ userId, shopping, highlightedSet, onRefresh }) {
   );
 }
 
+// ==================== 4B. DESPENSA (PANTRY) ====================
+
+export function PantryPanel({ userId, pantry = [], knownProducts = [], highlightedSet, onRefresh }) {
+  const [itemName, setItemName] = useState('');
+  const [quantity, setQuantity] = useState('1');
+  const [unit, setUnit] = useState('un');
+  const [minQty, setMinQty] = useState('1');
+  const [category, setCategory] = useState('Mercado');
+  const [addedToShopMsg, setAddedToShopMsg] = useState('');
+
+  const handleAdd = async (e) => {
+    e.preventDefault();
+    if (!itemName.trim()) return;
+    await api.createEntity(userId, 'pantry', {
+      item_name: itemName.trim(),
+      quantity: parseFloat(String(quantity).replace(',', '.')) || 0,
+      unit: unit.trim() || 'un',
+      min_quantity: parseFloat(String(minQty).replace(',', '.')) || 1,
+      category,
+      mode: 'set',
+    });
+    setItemName('');
+    setQuantity('1');
+    onRefresh();
+  };
+
+  const adjustQty = async (item, delta) => {
+    const next = Math.max(0, Math.round((Number(item.quantity || 0) + delta) * 100) / 100);
+    await api.updateEntity(userId, 'pantry', item.id, { quantity: next });
+    onRefresh();
+  };
+
+  const sendToShoppingList = async (item) => {
+    await api.createEntity(userId, 'shopping', {
+      item_name: item.item_name,
+      quantity: `1 ${item.unit || 'un'}`,
+      category: item.category || 'Mercado',
+    });
+    setAddedToShopMsg(`${item.item_name} adicionado na Lista de Compras!`);
+    setTimeout(() => setAddedToShopMsg(''), 3500);
+    onRefresh();
+  };
+
+  const lowStockCount = pantry.filter((p) => Number(p.quantity) <= Number(p.min_quantity ?? 1)).length;
+
+  return (
+    <div className="space-y-4 sm:space-y-6">
+      {/* Summary Strip */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4">
+        <div className="rounded-2xl border border-cyan-500/30 bg-gradient-to-br from-cyan-500/15 to-slate-900 p-4 sm:p-5 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-cyan-300">Na Despensa</div>
+            <div className="text-lg sm:text-2xl font-extrabold text-white mt-0.5 sm:mt-1">{pantry.length}</div>
+          </div>
+          <Package className="w-7 h-7 sm:w-9 sm:h-9 text-cyan-400/70 shrink-0" />
+        </div>
+        <div className="rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/15 to-slate-900 p-4 sm:p-5 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-amber-300">Acabando / Zerados</div>
+            <div className="text-lg sm:text-2xl font-extrabold text-white mt-0.5 sm:mt-1">{lowStockCount}</div>
+          </div>
+          <AlertTriangle className="w-7 h-7 sm:w-9 sm:h-9 text-amber-400/70 shrink-0" />
+        </div>
+      </div>
+
+      <form onSubmit={handleAdd} className="rounded-2xl sm:rounded-3xl border border-slate-800 bg-slate-900/80 p-4 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div className="flex items-center gap-2 text-base font-bold text-white">
+            <Package className="w-5 h-5 text-cyan-400" />
+            Gerenciar Despensa da Casa
+          </div>
+          <span className="text-[11px] text-slate-400">
+            Diga: “usei 1 leite” ou “temos 2 leites”
+          </span>
+        </div>
+
+        {addedToShopMsg && (
+          <div className="rounded-xl bg-emerald-500/15 border border-emerald-400/40 px-3.5 py-2 text-xs font-semibold text-emerald-200">
+            ✓ {addedToShopMsg}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+          <input
+            type="text"
+            required
+            list="pantry-known-datalist"
+            value={itemName}
+            onChange={(e) => {
+              const v = e.target.value;
+              setItemName(v);
+              const kp = knownProducts.find((k) => k.name.toLowerCase() === v.trim().toLowerCase());
+              if (kp) setCategory(kp.category || 'Mercado');
+            }}
+            placeholder="Produto (ex: Leite, Café, Arroz...)"
+            className="md:col-span-4 rounded-xl bg-slate-950 border border-slate-700 px-4 py-3 text-base sm:text-sm text-white focus:outline-none focus:border-cyan-400"
+          />
+          <datalist id="pantry-known-datalist">
+            {knownProducts.map((kp) => (
+              <option key={kp.id} value={kp.name} />
+            ))}
+          </datalist>
+          <input
+            type="number"
+            step="0.1"
+            min="0"
+            required
+            value={quantity}
+            onChange={(e) => setQuantity(e.target.value)}
+            placeholder="Qtd"
+            className="md:col-span-2 rounded-xl bg-slate-950 border border-slate-700 px-3 py-3 text-base sm:text-sm text-white focus:outline-none focus:border-cyan-400"
+          />
+          <select
+            value={unit}
+            onChange={(e) => setUnit(e.target.value)}
+            className="md:col-span-2 rounded-xl bg-slate-950 border border-slate-700 px-3 py-3 text-base sm:text-sm text-white focus:outline-none focus:border-cyan-400"
+          >
+            <option value="un">un</option>
+            <option value="l">L</option>
+            <option value="kg">kg</option>
+            <option value="g">g</option>
+            <option value="pct">pct</option>
+            <option value="cx">cx</option>
+          </select>
+          <select
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            className="md:col-span-2 rounded-xl bg-slate-950 border border-slate-700 px-3 py-3 text-base sm:text-sm text-white focus:outline-none focus:border-cyan-400"
+          >
+            <option value="Mercado">Mercado</option>
+            <option value="Padaria">Padaria</option>
+            <option value="Hortifruti">Hortifruti</option>
+            <option value="Limpeza">Limpeza</option>
+            <option value="Farmácia">Farmácia</option>
+          </select>
+          <button
+            type="submit"
+            className="md:col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-teal-500 px-4 py-3 text-sm font-bold text-slate-950 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            Definir
+          </button>
+        </div>
+      </form>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {pantry.length === 0 ? (
+          <div className="sm:col-span-2 rounded-2xl border border-slate-800 bg-slate-900/50 p-10 text-center text-sm text-slate-400">
+            Despensa vazia. Diga “temos 2 leites” ou marque itens como comprados na Lista de Compras!
+          </div>
+        ) : (
+          pantry.map((item) => {
+            const isHi = highlightedSet?.has(`pantry:${item.id}`);
+            const q = Number(item.quantity || 0);
+            const m = Number(item.min_quantity ?? 1);
+            const isEmpty = q <= 0;
+            const isLow = !isEmpty && q <= m;
+
+            return (
+              <div
+                key={item.id}
+                data-entity-card={`pantry:${item.id}`}
+                className={`rounded-2xl border p-4 transition space-y-3 ${
+                  isEmpty
+                    ? 'bg-rose-950/20 border-rose-500/40'
+                    : isLow
+                    ? 'bg-amber-950/20 border-amber-500/40'
+                    : 'bg-slate-900/85 border-slate-800'
+                } ${isHi ? 'ai-touched-card' : ''}`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-bold text-white truncate">{item.item_name}</span>
+                      <span
+                        className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                          isEmpty
+                            ? 'bg-rose-500/20 text-rose-300'
+                            : isLow
+                            ? 'bg-amber-500/20 text-amber-300'
+                            : 'bg-emerald-500/15 text-emerald-300'
+                        }`}
+                      >
+                        {isEmpty ? 'Acabou' : isLow ? 'Acabando' : 'Em dia'}
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-400 mt-0.5">
+                      {item.category}
+                      {(item.updated_by_name || item.created_by_name) && (
+                        <span> • por {item.updated_by_name || item.created_by_name}</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await api.deleteEntity(userId, 'pantry', item.id);
+                      onRefresh();
+                    }}
+                    className="p-1.5 rounded-xl text-slate-500 hover:text-rose-400 cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => adjustQty(item, -1)}
+                      disabled={q <= 0}
+                      className="h-8 w-8 rounded-xl bg-slate-950 border border-slate-700 hover:border-rose-400 disabled:opacity-40 flex items-center justify-center text-slate-200 cursor-pointer"
+                    >
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="min-w-[64px] text-center text-base font-extrabold text-white">
+                      {q} <span className="text-xs font-semibold text-slate-400">{item.unit}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => adjustQty(item, 1)}
+                      className="h-8 w-8 rounded-xl bg-slate-950 border border-slate-700 hover:border-emerald-400 flex items-center justify-center text-slate-200 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {(isEmpty || isLow) && (
+                    <button
+                      type="button"
+                      onClick={() => sendToShoppingList(item)}
+                      className="inline-flex items-center gap-1 rounded-xl bg-emerald-500/15 border border-emerald-400/40 hover:bg-emerald-500/25 px-2.5 py-1.5 text-[11px] font-bold text-emerald-200 cursor-pointer"
+                    >
+                      <ShoppingCart className="w-3.5 h-3.5" />
+                      Por na lista
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ==================== 5. LISTA DE CONTAS (BILLS) ====================
 
 export function BillsPanel({ userId, bills, highlightedSet, onRefresh }) {
@@ -706,20 +1089,23 @@ export function BillsPanel({ userId, bills, highlightedSet, onRefresh }) {
   const [amount, setAmount] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [category, setCategory] = useState('Contas Fixas');
+  const [recurrence, setRecurrence] = useState('');
 
   const handleAdd = async (e) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || !dueDate) return;
     await api.createEntity(userId, 'bills', {
       title: title.trim(),
       amount: parseFloat(String(amount).replace(',', '.')) || 0,
       due_date: dueDate,
       category,
+      recurrence,
       paid: false,
     });
     setTitle('');
     setAmount('');
     setDueDate('');
+    setRecurrence('');
     onRefresh();
   };
 
@@ -729,24 +1115,24 @@ export function BillsPanel({ userId, bills, highlightedSet, onRefresh }) {
   return (
     <div className="space-y-6">
       {/* Financial Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="rounded-2xl border border-rose-500/30 bg-gradient-to-br from-rose-500/15 to-slate-900 p-5 flex items-center justify-between">
-          <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-rose-300">Total a Pagar</div>
-            <div className="text-2xl font-extrabold text-white mt-1">{formatBRL(totalPending)}</div>
+      <div className="grid grid-cols-2 gap-3 sm:gap-4">
+        <div className="rounded-2xl border border-rose-500/30 bg-gradient-to-br from-rose-500/15 to-slate-900 p-4 sm:p-5 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-rose-300">Total a Pagar</div>
+            <div className="text-lg sm:text-2xl font-extrabold text-white mt-0.5 sm:mt-1 truncate">{formatBRL(totalPending)}</div>
           </div>
-          <CircleDollarSign className="w-9 h-9 text-rose-400/70" />
+          <CircleDollarSign className="w-7 h-7 sm:w-9 sm:h-9 text-rose-400/70 shrink-0" />
         </div>
-        <div className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/15 to-slate-900 p-5 flex items-center justify-between">
-          <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-emerald-300">Total Quitado</div>
-            <div className="text-2xl font-extrabold text-white mt-1">{formatBRL(totalPaid)}</div>
+        <div className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/15 to-slate-900 p-4 sm:p-5 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-emerald-300">Total Quitado</div>
+            <div className="text-lg sm:text-2xl font-extrabold text-white mt-0.5 sm:mt-1 truncate">{formatBRL(totalPaid)}</div>
           </div>
-          <Check className="w-9 h-9 text-emerald-400/70" />
+          <Check className="w-7 h-7 sm:w-9 sm:h-9 text-emerald-400/70 shrink-0" />
         </div>
       </div>
 
-      <form onSubmit={handleAdd} className="rounded-3xl border border-slate-800 bg-slate-900/80 p-6">
+      <form onSubmit={handleAdd} className="rounded-2xl sm:rounded-3xl border border-slate-800 bg-slate-900/80 p-4 sm:p-6">
         <div className="flex items-center gap-2 text-base font-bold text-white mb-4">
           <Receipt className="w-5 h-5 text-rose-400" />
           Cadastrar Conta ou Boleto
@@ -757,34 +1143,47 @@ export function BillsPanel({ userId, bills, highlightedSet, onRefresh }) {
             required
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Descrição (ex: Energia Elétrica, Internet)"
-            className="md:col-span-4 rounded-xl bg-slate-950 border border-slate-700 px-4 py-3 text-sm text-white focus:outline-none focus:border-rose-400"
+            placeholder="Nome da conta (ex: Energia, Aluguel)"
+            className="md:col-span-3 rounded-xl bg-slate-950 border border-slate-700 px-4 py-3 text-base sm:text-sm text-white focus:outline-none focus:border-rose-400"
           />
           <input
             type="number"
             step="0.01"
+            min="0.01"
             required
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             placeholder="Valor R$"
-            className="md:col-span-2 rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-3 text-sm text-white focus:outline-none focus:border-rose-400"
+            className="md:col-span-2 rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-3 text-base sm:text-sm text-white focus:outline-none focus:border-rose-400"
           />
           <input
             type="date"
+            required
             value={dueDate}
             onChange={(e) => setDueDate(e.target.value)}
-            className="md:col-span-2 rounded-xl bg-slate-950 border border-slate-700 px-3 py-3 text-sm text-white focus:outline-none focus:border-rose-400"
+            className="md:col-span-2 rounded-xl bg-slate-950 border border-slate-700 px-3 py-3 text-base sm:text-sm text-white focus:outline-none focus:border-rose-400"
           />
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            className="md:col-span-2 rounded-xl bg-slate-950 border border-slate-700 px-3 py-3 text-sm text-white focus:outline-none focus:border-rose-400"
+            className="md:col-span-2 rounded-xl bg-slate-950 border border-slate-700 px-3 py-3 text-base sm:text-sm text-white focus:outline-none focus:border-rose-400"
           >
             <option value="Contas Fixas">Contas Fixas</option>
             <option value="Cartão">Cartão</option>
             <option value="Serviços">Serviços</option>
             <option value="Impostos">Impostos</option>
             <option value="Outros">Outros</option>
+          </select>
+          <select
+            value={recurrence}
+            onChange={(e) => setRecurrence(e.target.value)}
+            className="md:col-span-1 rounded-xl bg-slate-950 border border-slate-700 px-2 py-3 text-base sm:text-sm text-white focus:outline-none focus:border-rose-400"
+          >
+            <option value="">Única</option>
+            <option value="mensal">Mensal</option>
+            <option value="quinzenal">Quinzenal</option>
+            <option value="semanal">Semanal</option>
+            <option value="anual">Anual</option>
           </select>
           <button
             type="submit"
@@ -833,8 +1232,19 @@ export function BillsPanel({ userId, bills, highlightedSet, onRefresh }) {
                     <div className={`text-sm font-bold ${b.paid ? 'line-through text-slate-400' : 'text-white'}`}>
                       {b.title}
                     </div>
-                    <div className="text-xs text-slate-400">
-                      {b.category} {b.due_date && `• Vence em ${b.due_date}`}
+                    <div className="text-xs text-slate-400 flex flex-wrap items-center gap-1.5">
+                      <span>{b.category}</span>
+                      {b.due_date && <span>• Vence em {b.due_date}</span>}
+                      {b.recurrence && (
+                        <span className="px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[10px] font-bold uppercase">
+                          {b.recurrence}
+                        </span>
+                      )}
+                      {(b.updated_by_name || b.created_by_name) && (
+                        <span className="text-[11px] text-slate-500">
+                          • {b.paid ? `pago por ${b.updated_by_name || b.created_by_name}` : `por ${b.created_by_name}`}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -882,8 +1292,8 @@ export function MemoriesPanel({ userId, userName, memories, highlightedSet, onRe
   };
 
   return (
-    <div className="space-y-6">
-      <form onSubmit={handleAdd} className="rounded-3xl border border-slate-800 bg-slate-900/80 p-6 space-y-4">
+    <div className="space-y-4 sm:space-y-6">
+      <form onSubmit={handleAdd} className="rounded-2xl sm:rounded-3xl border border-slate-800 bg-slate-900/80 p-4 sm:p-6 space-y-4">
         <div>
           <div className="flex items-center gap-2 text-base font-bold text-white">
             <Brain className="w-5 h-5 text-violet-400" />
@@ -940,9 +1350,14 @@ export function MemoriesPanel({ userId, userName, memories, highlightedSet, onRe
                 }`}
               >
                 <div className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-300">
-                    {m.category}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-300">
+                      {m.category}
+                    </span>
+                    {m.created_by_name && (
+                      <span className="text-[10px] text-slate-400">por {m.created_by_name}</span>
+                    )}
+                  </div>
                   <p className="text-sm text-slate-100 pt-1">{m.fact}</p>
                 </div>
                 <button
@@ -975,6 +1390,47 @@ export function SettingsPanel({ config, network, onConfigSaved }) {
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
   const [previewing, setPreviewing] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(
+    typeof document !== 'undefined' && Boolean(document.fullscreenElement || document.webkitFullscreenElement)
+  );
+  const [fsSupported] = useState(
+    typeof document !== 'undefined' &&
+      Boolean(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)
+  );
+
+  React.useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement || document.webkitFullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange);
+    };
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      if (!fsEl) {
+        const el = document.documentElement;
+        if (el.requestFullscreen) {
+          await el.requestFullscreen();
+        } else if (el.webkitRequestFullscreen) {
+          el.webkitRequestFullscreen();
+        }
+      } else {
+        if (document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if (document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        }
+      }
+    } catch {
+      // Ignore if browser blocks fullscreen
+    }
+  };
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -1016,30 +1472,80 @@ export function SettingsPanel({ config, network, onConfigSaved }) {
   return (
     <div className="space-y-6">
       {/* Intranet Access Banner */}
-      <div className="rounded-3xl border border-teal-500/25 bg-slate-900/85 p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div className="h-11 w-11 rounded-2xl bg-teal-500/15 border border-teal-400/30 flex items-center justify-center">
+      <div className="rounded-2xl sm:rounded-3xl border border-teal-500/25 bg-slate-900/85 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="h-10 w-10 sm:h-11 sm:w-11 rounded-2xl bg-teal-500/15 border border-teal-400/30 flex items-center justify-center shrink-0">
             <Wifi className="w-5 h-5 text-teal-300" />
           </div>
-          <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-teal-400">
+          <div className="min-w-0">
+            <div className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-teal-400 truncate">
               Servidor Ativo na Intranet ({network?.hostname || 'Servidor Local'})
             </div>
-            <div className="text-sm text-slate-200 mt-0.5">
-              Endereço na rede local:{' '}
-              <code className="px-2 py-0.5 rounded bg-slate-950 text-teal-300 font-mono">
-                http://{network?.lan_ip || '127.0.0.1'}:8000
-              </code>
+            <div className="text-xs sm:text-sm text-slate-200 mt-0.5 space-y-1 break-all">
+              <div>
+                PC / HTTP:{' '}
+                <code className="px-2 py-0.5 rounded bg-slate-950 text-teal-300 font-mono text-xs">
+                  http://{network?.lan_ip || '127.0.0.1'}:{network?.http_port || 8000}
+                </code>
+              </div>
+              <div>
+                Celular / Microfone (HTTPS):{' '}
+                <code className="px-2 py-0.5 rounded bg-slate-950 text-emerald-300 font-mono text-xs">
+                  https://{network?.lan_ip || '127.0.0.1'}:{network?.https_port || 8443}
+                </code>
+              </div>
             </div>
           </div>
         </div>
-        <span className="text-xs px-3.5 py-1.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold flex items-center gap-1.5">
+        <span className="text-[11px] sm:text-xs px-3 py-1.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold flex items-center gap-1.5">
           <Cpu className="w-3.5 h-3.5" />
           100% Local • Zero Créditos
         </span>
       </div>
 
-      <form onSubmit={handleSave} className="rounded-3xl border border-slate-800 bg-slate-900/80 p-6 space-y-6">
+      {/* Display / Fullscreen Option */}
+      <div className="rounded-2xl sm:rounded-3xl border border-slate-800 bg-slate-900/80 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="h-10 w-10 rounded-2xl bg-violet-500/15 border border-violet-400/30 flex items-center justify-center shrink-0">
+            {isFullscreen ? <Minimize2 className="w-5 h-5 text-violet-300" /> : <Maximize2 className="w-5 h-5 text-violet-300" />}
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-white">Exibição em Tela Cheia</div>
+            <div className="text-xs text-slate-400">
+              {fsSupported
+                ? isFullscreen
+                  ? 'O aplicativo está em modo tela cheia.'
+                  : 'Oculte as barras do navegador para usar como painel ou app.'
+                : 'Tela cheia não suportada diretamente neste navegador (use "Adicionar à tela inicial").'}
+            </div>
+          </div>
+        </div>
+        {fsSupported && (
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold border transition cursor-pointer ${
+              isFullscreen
+                ? 'bg-rose-500/15 border-rose-400/40 text-rose-200 hover:bg-rose-500/25'
+                : 'bg-violet-500/20 border-violet-400/40 text-violet-200 hover:bg-violet-500/30'
+            }`}
+          >
+            {isFullscreen ? (
+              <>
+                <Minimize2 className="w-4 h-4" />
+                Sair da Tela Cheia
+              </>
+            ) : (
+              <>
+                <Maximize2 className="w-4 h-4" />
+                Abrir em Tela Cheia
+              </>
+            )}
+          </button>
+        )}
+      </div>
+
+      <form onSubmit={handleSave} className="rounded-2xl sm:rounded-3xl border border-slate-800 bg-slate-900/80 p-4 sm:p-6 space-y-5 sm:space-y-6">
         <div className="flex items-center gap-2 text-lg font-bold text-white">
           <Settings className="w-5 h-5 text-teal-400" />
           Personalidade, Voz, Sotaque e Rigor Biométrico
@@ -1143,7 +1649,7 @@ export function SettingsPanel({ config, network, onConfigSaved }) {
           </div>
           <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
             <div className="text-sky-400 font-bold uppercase text-[10px]">Voz Natural Local</div>
-            <div className="text-slate-200 font-semibold mt-0.5">SAPI5 Offline + Phase-Vocoder</div>
+            <div className="text-slate-200 font-semibold mt-0.5">Kokoro-82M Neural ONNX (24 kHz)</div>
           </div>
         </div>
 
