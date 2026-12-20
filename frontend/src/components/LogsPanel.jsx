@@ -21,6 +21,7 @@ import {
   Radio,
 } from 'lucide-react';
 import { api } from '../utils/api';
+import { formatLogDateTime } from '../utils/dateFormat';
 
 const CATEGORIES = [
   { id: 'all', label: 'Todos', icon: ScrollText },
@@ -49,15 +50,7 @@ const LEVEL_META = {
 };
 
 function formatLogTime(isoStr) {
-  if (!isoStr) return { time: '--:--:--', date: '' };
-  try {
-    const d = new Date(isoStr);
-    const time = d.toLocaleTimeString('pt-BR', { hour12: false });
-    const date = d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-    return { time, date };
-  } catch {
-    return { time: isoStr.slice(11, 19), date: isoStr.slice(0, 10) };
-  }
+  return formatLogDateTime(isoStr);
 }
 
 export default function LogsPanel() {

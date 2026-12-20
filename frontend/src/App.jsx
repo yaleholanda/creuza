@@ -11,6 +11,7 @@ import {
   Fingerprint,
   ScrollText,
   Settings,
+  Zap,
   Mic,
   Square,
   Ear,
@@ -61,6 +62,7 @@ const NAV_ITEMS = [
   { id: 'shopping', label: 'Compras', icon: ShoppingCart },
   { id: 'pantry', label: 'Despensa', icon: Package },
   { id: 'bills', label: 'Contas', icon: Receipt },
+  { id: 'automation', label: 'Automação', icon: Zap },
   { id: 'memories', label: 'Memória', icon: Brain },
   { id: 'voice_lab', label: 'Sintonia Vocal', icon: Fingerprint },
   { id: 'logs', label: 'Logs', icon: ScrollText },
@@ -765,11 +767,6 @@ export default function App() {
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <h1 className="text-base sm:text-lg font-extrabold text-white tracking-tight truncate">{assistantName}</h1>
-                  {!isHome && (
-                    <span className="hidden md:inline-flex text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-teal-300 font-semibold whitespace-nowrap">
-                      {config?.gender} • {config?.age} anos • Sotaque {config?.accent}
-                    </span>
-                  )}
                 </div>
                 <p className={`text-[11px] sm:text-xs truncate max-w-[180px] sm:max-w-md ${awaitingCommand ? 'text-emerald-300 font-semibold' : 'text-slate-400'}`}>
                   {awaitingCommand
@@ -1061,6 +1058,16 @@ export default function App() {
                     onUsersUpdated={(uList) => setUsers(uList)}
                     onSelectUser={(uid) => refreshActiveWorkspace(uid)}
                   />
+                )}
+
+                {activePanel === 'automation' && (
+                  <div className="rounded-3xl border border-slate-800 bg-slate-900/80 p-8 sm:p-12 text-center space-y-3">
+                    <div className="mx-auto w-14 h-14 rounded-2xl bg-indigo-500/15 border border-indigo-400/30 flex items-center justify-center">
+                      <Zap className="w-7 h-7 text-indigo-300" />
+                    </div>
+                    <h2 className="text-xl font-extrabold text-white">Automação</h2>
+                    <p className="text-sm text-slate-400">Em breve.</p>
+                  </div>
                 )}
 
                 {activePanel === 'logs' && <LogsPanel />}
@@ -1370,11 +1377,6 @@ export default function App() {
                   );
                 })}
               </nav>
-
-              <div className="p-3.5 border-t border-slate-800 bg-slate-950/60 text-[11px] text-slate-400 flex items-center justify-between">
-                <span>{config?.gender} • {config?.age} anos</span>
-                <span className="text-teal-300 font-semibold">{config?.accent}</span>
-              </div>
             </motion.aside>
           </motion.div>
         )}
@@ -1407,7 +1409,7 @@ export default function App() {
                       Conversa & Voz • {currentUser.name}
                     </div>
                     <div className="text-sm font-bold text-white truncate">
-                      {assistantName} ({config?.accent})
+                      {assistantName}
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">

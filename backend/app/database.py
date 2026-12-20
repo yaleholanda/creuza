@@ -244,6 +244,7 @@ DEFAULT_HOME_LAYOUT: Dict[str, Any] = {
         {"id": "reminders", "label": "Próximos Lembretes", "visible": True, "wide": False},
         {"id": "shopping", "label": "Lista de Compras", "visible": True, "wide": False},
         {"id": "bills", "label": "Contas a Pagar", "visible": True, "wide": False},
+        {"id": "automation", "label": "Automação", "visible": True, "wide": False},
         {"id": "alarms", "label": "Despertadores", "visible": False, "wide": False},
         {"id": "memories", "label": "Memória da Casa", "visible": True, "wide": True},
     ],

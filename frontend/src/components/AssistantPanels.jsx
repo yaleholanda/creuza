@@ -27,6 +27,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { api } from '../utils/api';
+import { formatDateDMY } from '../utils/dateFormat';
 import { RINGTONES, playRingtone, speakAssistantReply } from '../utils/audioEngine';
 import NfceImportModal from './NfceImportModal';
 
@@ -187,7 +188,7 @@ export function OverviewPanel({ workspace, assistantName, onNavigate }) {
                 <div key={r.id} className="rounded-xl bg-slate-950/75 border border-slate-800/90 px-3.5 py-2.5 flex items-center justify-between">
                   <div>
                     <div className="text-sm font-semibold text-slate-100">{r.title}</div>
-                    {r.due_at && <div className="text-[11px] text-slate-400">{r.due_at}</div>}
+                    {r.due_at && <div className="text-[11px] text-slate-400">{formatDateDMY(r.due_at)}</div>}
                   </div>
                   <span
                     className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
@@ -484,7 +485,7 @@ export function RemindersPanel({ userId, reminders, highlightedSet, onRefresh })
             required
             value={dueAt}
             onChange={(e) => setDueAt(e.target.value)}
-            placeholder="Quando/Horário (ex: Hoje 16:00)"
+            placeholder="Quando/Horário (ex: 19-DEZ-2026 16:00)"
             className="md:col-span-3 rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-3 text-base sm:text-sm text-white focus:outline-none focus:border-sky-400"
           />
           <select
@@ -546,7 +547,7 @@ export function RemindersPanel({ userId, reminders, highlightedSet, onRefresh })
                       {r.title}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 mt-0.5">
-                      {r.due_at && <span className="text-xs text-sky-300/80">{r.due_at}</span>}
+                      {r.due_at && <span className="text-xs text-sky-300/80">{formatDateDMY(r.due_at)}</span>}
                       {r.created_by_name && (
                         <span className="text-[10px] text-slate-400">• por {r.created_by_name}</span>
                       )}
@@ -1234,7 +1235,7 @@ export function BillsPanel({ userId, bills, highlightedSet, onRefresh }) {
                     </div>
                     <div className="text-xs text-slate-400 flex flex-wrap items-center gap-1.5">
                       <span>{b.category}</span>
-                      {b.due_date && <span>• Vence em {b.due_date}</span>}
+                      {b.due_date && <span>• Vence em {formatDateDMY(b.due_date)}</span>}
                       {b.recurrence && (
                         <span className="px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[10px] font-bold uppercase">
                           {b.recurrence}

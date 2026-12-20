@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import jsQR from 'jsqr';
 import { api } from '../utils/api';
+import { formatDateDMY } from '../utils/dateFormat';
 
 export default function NfceImportModal({ userId, shoppingItems, onClose, onApplied }) {
   const [step, setStep] = useState('scan'); // 'scan' | 'review'
@@ -361,7 +362,7 @@ export default function NfceImportModal({ userId, shoppingItems, onClose, onAppl
                   <Receipt className="w-4 h-4 text-emerald-400 shrink-0" />
                   <span>
                     <strong>{nfceData?.store_name}</strong>
-                    {nfceData?.issued_at ? ` • ${nfceData.issued_at}` : ''}
+                    {nfceData?.issued_at ? ` • ${formatDateDMY(nfceData.issued_at)}` : ''}
                     {nfceData?.total_amount != null
                       ? ` • Total: R$ ${Number(nfceData.total_amount).toFixed(2)}`
                       : ''}

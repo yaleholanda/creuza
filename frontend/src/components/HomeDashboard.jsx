@@ -31,10 +31,17 @@ import {
   Brain,
   ArrowUpRight,
   Sparkles,
+  Zap,
+  Lightbulb,
+  Lock,
+  Speaker,
+  Plug,
+  Cpu,
   Plus,
   Check,
 } from 'lucide-react';
 import { api } from '../utils/api';
+import { formatDateDMY, formatDateWithWeekday } from '../utils/dateFormat';
 
 const DEFAULT_LAYOUT = {
   prefs: { weather_city: 'São Paulo', clock_24h: true, show_seconds: true },
@@ -46,6 +53,7 @@ const DEFAULT_LAYOUT = {
     { id: 'reminders', label: 'Próximos Lembretes', visible: true, wide: false },
     { id: 'shopping', label: 'Lista de Compras', visible: true, wide: false },
     { id: 'bills', label: 'Contas a Pagar', visible: true, wide: false },
+    { id: 'automation', label: 'Automação', visible: true, wide: false },
     { id: 'alarms', label: 'Despertadores', visible: false, wide: false },
     { id: 'memories', label: 'Memória da Casa', visible: true, wide: true },
   ],
@@ -83,7 +91,13 @@ export default function HomeDashboard({
   onNavigate,
   onRefresh,
 }) {
-  const layout = homeLayout?.widgets?.length ? homeLayout : DEFAULT_LAYOUT;
+  const rawLayout = homeLayout?.widgets?.length ? homeLayout : DEFAULT_LAYOUT;
+  const existingIds = new Set(rawLayout.widgets.map((w) => w.id));
+  const mergedWidgets = [
+    ...rawLayout.widgets,
+    ...DEFAULT_LAYOUT.widgets.filter((dw) => !existingIds.has(dw.id)),
+  ];
+  const layout = { ...rawLayout, widgets: mergedWidgets };
   const prefs = layout.prefs || DEFAULT_LAYOUT.prefs;
 
   const [editing, setEditing] = useState(false);
@@ -114,12 +128,13 @@ export default function HomeDashboard({
     }
   }, []);
 
+  const weatherVisible = Boolean(layout.widgets.find((w) => w.id === 'weather')?.visible);
+
   useEffect(() => {
-    const wWidget = layout.widgets.find((w) => w.id === 'weather');
-    if (wWidget?.visible) {
+    if (weatherVisible) {
       fetchWeather(prefs.weather_city || 'São Paulo');
     }
-  }, [prefs.weather_city, layout.widgets, fetchWeather]);
+  }, [prefs.weather_city, weatherVisible, fetchWeather]);
 
   const saveLayout = async (nextLayout) => {
     onLayoutChange(nextLayout);
@@ -182,11 +197,7 @@ export default function HomeDashboard({
     minute: '2-digit',
     ...(prefs.show_seconds ? { second: '2-digit' } : {}),
   });
-  const dateFormatted = now.toLocaleDateString('pt-BR', {
-    weekday: 'long',
-    day: '2-digit',
-    month: 'long',
-  });
+  const dateFormatted = formatDateWithWeekday(now);
 
   const renderWidgetControls = (w, idx, total) => {
     if (!editing) return null;
@@ -248,7 +259,7 @@ export default function HomeDashboard({
               <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white font-mono">
                 {timeFormatted}
               </div>
-              <div className="text-xs sm:text-sm text-slate-300 capitalize mt-1">{dateFormatted}</div>
+              <div className="text-xs sm:text-sm text-slate-300 mt-1">{dateFormatted}</div>
             </div>
           </div>
         );
@@ -353,6 +364,14 @@ export default function HomeDashboard({
             icon: Receipt,
             accent: 'from-rose-500/20 to-pink-500/10 border-rose-500/30 text-rose-300',
           },
+          {
+            id: 'automation',
+            title: 'Automação',
+            value: 0,
+            sub: 'Em breve',
+            icon: Zap,
+            accent: 'from-indigo-500/20 to-violet-500/10 border-indigo-500/30 text-indigo-300',
+          },
         ];
 
         return (
@@ -363,7 +382,7 @@ export default function HomeDashboard({
                 {controls}
               </div>
             )}
-            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
               {kpiCards.map((c) => {
                 const Icon = c.icon;
                 return (
@@ -457,7 +476,7 @@ export default function HomeDashboard({
                   <div key={r.id} className="rounded-xl bg-slate-950/75 border border-slate-800 px-3 py-2 flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <div className="text-xs sm:text-sm font-semibold text-slate-100 truncate">{r.title}</div>
-                      {r.due_at && <div className="text-[11px] text-slate-400">{r.due_at}</div>}
+                      {r.due_at && <div className="text-[11px] text-slate-400">{formatDateDMY(r.due_at)}</div>}
                     </div>
                     <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full shrink-0 ${
                       r.priority === 'alta' ? 'bg-rose-500/20 text-rose-300' : r.priority === 'baixa' ? 'bg-slate-700 text-slate-300' : 'bg-amber-500/20 text-amber-300'
@@ -532,7 +551,7 @@ export default function HomeDashboard({
                   <div key={b.id} className="rounded-xl bg-slate-950/75 border border-slate-800 px-3 py-2 flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <div className="text-xs font-bold text-white truncate">{b.title}</div>
-                      {b.due_date && <div className="text-[11px] text-slate-400">Vence {b.due_date}</div>}
+                      {b.due_date && <div className="text-[11px] text-slate-400">Vence {formatDateDMY(b.due_date)}</div>}
                     </div>
                     <span className="text-xs font-extrabold text-rose-300 shrink-0">{formatBRL(b.amount)}</span>
                   </div>
@@ -541,6 +560,52 @@ export default function HomeDashboard({
             )}
           </div>
         );
+
+      case 'automation': {
+        const categories = [
+          { id: 'lights', label: 'Lâmpadas', icon: Lightbulb, color: 'text-amber-300' },
+          { id: 'lock', label: 'Fechadura', icon: Lock, color: 'text-emerald-300' },
+          { id: 'sound', label: 'Som', icon: Speaker, color: 'text-sky-300' },
+          { id: 'outlets', label: 'Tomadas', icon: Plug, color: 'text-teal-300' },
+          { id: 'others', label: 'Outros', icon: Cpu, color: 'text-indigo-300' },
+        ];
+        return (
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 sm:p-5 h-full space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <Zap className="w-4 h-4 text-indigo-400" />
+                Automação da Casa
+              </h3>
+              {controls || (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('automation', true)}
+                  className="text-xs text-indigo-300 hover:underline cursor-pointer"
+                >
+                  Abrir
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {categories.map((cat) => {
+                const CatIcon = cat.icon;
+                return (
+                  <div
+                    key={cat.id}
+                    className="rounded-xl bg-slate-950/75 border border-slate-800 px-3 py-2.5 flex items-center gap-2.5 min-w-0"
+                  >
+                    <CatIcon className={`w-4 h-4 shrink-0 ${cat.color}`} />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-100 truncate">{cat.label}</div>
+                      <div className="text-[10px] text-slate-500">Em breve</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      }
 
       case 'alarms':
         return (
